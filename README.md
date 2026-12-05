@@ -17,15 +17,16 @@
 
 **[→ 前往 Releases 下载](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)**
 
-每个版本提供两个文件，按需选择：
+每个版本提供两个文件,一个启动器一个源码：
 
 | 文件 | 说明 |
 | --- | --- |
-| `LeviLauncherUnlocked.zip` | 内含主程序、运行库安装包与协议文件。解压后若打不开，先运行包内的运行库安装程序，再启动主程序 |
-| `LeviLauncherUnlocked.exe` | **推荐**单文件版。系统已装好 VC++ 运行库与Xbox_Gaming_Services时可直接运行；打不开请改用上面的 zip 版 |
+| `LeviLauncher.exe` | 
 
-> **打不开怎么办**：单文件版启动失败通常是缺少运行库。下载 zip 版，运行里面附带的运行库安装程序（VC++ 2015-2022 x64 与 Xbox_Gaming_Services），装完再打开主程序即可。
-
+> **打不开怎么办**：单文件版启动失败通常是缺少运行库。需要安装（VC++ 2015-2022 x64 与 Xbox_Gaming_Services），装完再打开主程序即可。
+VC运行库下载https://pan.huang1111.cn/s/Wqz3yf3
+Xbox_Gaming_Services下载https://www.mcappx.com/download/xbox-gaming-services/
+> 
 如果你想自己编译，见下方 [构建](#构建)。
 
 ---
@@ -55,7 +56,7 @@
 
 ## 二改内容
 
-相比上游 LeviLauncher v1.1.0，本版本实现了：
+相比上游 LeviLauncher，本版本实现了：
 
 - **安装不再被授权中断**：微软返回试用许可或账号未授权时，GDK 版本仍可正常安装
 - **游戏内不再显示试用模式**：新装和已有实例都自动生效，覆盖 GDK 与 UWP x64
@@ -107,17 +108,6 @@ go build -tags production -trimpath -buildvcs=false \
 ```bash
 task windows:build PRODUCTION=true ARCH=amd64
 ```
-
-### 发布新版本
-
-1. 改 `build/config.yml` 的 `version` 与 `internal/update/update.go` 的 `appVersion`
-2. 按上面步骤构建
-3. 打包 `LeviLauncher.exe` + `LICENSE` / `COPYING` / `THIRD_PARTY_NOTICES` / `README.md` 为 zip
-4. 在 GitHub 页面新建 Release，上传 zip 和 exe 作为附件
-5. 提交源码改动（只有源码会进 git，仓库体积不会随版本膨胀）
-
----
-
 ## 协议
 
 **本项目采用 GNU General Public License v3.0 only（GPL-3.0-only）分发。**
@@ -161,28 +151,3 @@ task windows:build PRODUCTION=true ARCH=amd64
 `mcpatcher_core.dll`（SHA256 `E37CC6F5E4FCFB3996CD696D298EB15A92B36706730A0F969F9856E888FA8434`）来自该项目 4.1 发行版。根据作者 README，其 4.0 之后的核心为**闭源实现，未声明开源许可**，仓库未提供 LICENSE 文件，因此它作为**单独分发的第三方二进制组件**随本项目附带，作者的著作权归其所有。本项目未包含也没有分发 MCPatcher 的源码，仅按其 README 中描述的方式作为 `preload-native` 模块引用该二进制文件。若权利人有任何异议，请通过 issue 联系，我们会及时处理。
 
 MCPatcher 项目自述其上游为 MCUnlock++，本项目对此一并致谢。
-### v1.1.0 校验值
-
-| 文件 | SHA256 |
-| --- | --- |
-| `LeviLauncherUnlocked.exe` | `4E403AEEFF2018E1B2003B0FCFFDC81B84B575915A1830C60695B157D80F48EF` |
-| `LeviLauncherUnlocked.zip` | `30AC1EFAF74529CDDC04AD1966DD7478588B3D18F97EBECFCF75F52E6F853FDA` |
-| `internal/leviloader/mcpatcher_core.dll` | `E37CC6F5E4FCFB3996CD696D298EB15A92B36706730A0F969F9856E888FA8434` |
-| `internal/leviloader/LeviLauncher.dll` | `E8C7C15BC7010CDBB1288FE62E1C7BA9C46E68BE07E7BF242FA76AF623E1E4FF` |
-
-### 验证方式
-
-```powershell
-# 从 Releases 下载后校验
-Get-FileHash .\LeviLauncherUnlocked.zip -Algorithm SHA256
-# 应与上表一致
-
-# 版本信息
-.\LeviLauncherUnlocked.exe --version
-# 应输出: LeviLauncher 1.1.0
-```
-
-构建特征：
-
-- 生产构建（`-tags production -trimpath -buildvcs=false -ldflags="-H windowsgui"`）
-- 内嵌的 `mcpatcher_core.dll` 与 MCPatcher 4.1 官方发行版逐字节一致
