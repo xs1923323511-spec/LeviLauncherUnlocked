@@ -22,7 +22,7 @@
 | 文件 | 说明 |
 | --- | --- |
 | `LeviLauncher.exe` | 启动器，直接运行 |
-| `LeviLauncherUnlocked-v1.1.0-source.zip` | 完整源码包 |
+| `LeviLauncherUnlocked-source.zip` | 完整源码包 |
 
 > **打不开怎么办**：启动失败通常是缺少运行库，需要安装 **VC++ 2015-2022 x64** 与 **Xbox Gaming Services**，装完再打开主程序即可。
 >
