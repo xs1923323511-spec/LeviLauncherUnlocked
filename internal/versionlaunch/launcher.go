@@ -204,32 +204,52 @@ func (l *Launcher) Launch(ctx context.Context, name string, checkRunning bool) s
 			}
 		}
 	}
-	cmd := exec.Command(toRun, args...)
-	if len(envs) > 0 {
-		cmd.Env = append(os.Environ(), envs...)
-	}
-	cmd.Dir = filepath.Dir(toRun)
-	if enableConsole {
-		// The console game gets a console of its own: started from the
-		// command line it would otherwise share the user's terminal, and
-		// Ctrl-C or closing that terminal would end the game. A launcher
-		// without a console (the window) got one implicitly already.
-		cmd.SysProcAttr = &syscall.SysProcAttr{
-			HideWindow:       false,
-			NoInheritHandles: true,
-			CreationFlags:    windows.CREATE_NEW_CONSOLE,
+	// MOD: retry a startup that hangs. A native preload module can deadlock with
+	// the mod loader, leaving the game spinning on one core without ever
+	// creating a window; the same launch almost always succeeds on the next
+	// attempt. Detect the stuck shape early, terminate it, and start again so a
+	// single click still ends with the game running.
+	const maxLaunchAttempts = 3
+	var lastFailure string
+	for attempt := 1; attempt <= maxLaunchAttempts; attempt++ {
+		cmd := exec.Command(toRun, args...)
+		if len(envs) > 0 {
+			cmd.Env = append(os.Environ(), envs...)
 		}
+		cmd.Dir = filepath.Dir(toRun)
+		if enableConsole {
+			// The console game gets a console of its own: started from the
+			// command line it would otherwise share the user's terminal, and
+			// Ctrl-C or closing that terminal would end the game. A launcher
+			// without a console (the window) got one implicitly already.
+			cmd.SysProcAttr = &syscall.SysProcAttr{
+				HideWindow:       false,
+				NoInheritHandles: true,
+				CreationFlags:    windows.CREATE_NEW_CONSOLE,
+			}
+		}
+		if err := cmd.Start(); err != nil {
+			log.Printf("Launch executable failed for %s: %v", name, err)
+			return "ERR_LAUNCH_GAME: could not start " + toRun + ": " + err.Error()
+		}
+		launchPID := 0
+		if cmd.Process != nil {
+			launchPID = cmd.Process.Pid
+		}
+		if launch.WaitGameProgress(ctx, dir, 15*time.Second) {
+			go launch.MonitorGameProcess(ctx, dir, launchPID)
+			return ""
+		}
+		if ctx.Err() != nil {
+			launch.TerminateGameProcesses(dir)
+			return "ERR_CANCELED"
+		}
+		lastFailure = "ERR_LAUNCH_GAME: the game stopped responding during startup"
+		log.Printf("launch %s: attempt %d hung during startup, retrying", name, attempt)
+		launch.TerminateGameProcesses(dir)
+		time.Sleep(1500 * time.Millisecond)
 	}
-	if err := cmd.Start(); err != nil {
-		log.Printf("Launch executable failed for %s: %v", name, err)
-		return "ERR_LAUNCH_GAME: could not start " + toRun + ": " + err.Error()
-	}
-	launchPID := 0
-	if cmd.Process != nil {
-		launchPID = cmd.Process.Pid
-	}
-	go launch.MonitorGameProcess(ctx, dir, launchPID)
-	return ""
+	return lastFailure
 }
 
 func uwpNativePreparation(dir, name, exe string, console bool) (bool, error) {
