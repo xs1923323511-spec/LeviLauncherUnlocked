@@ -21,8 +21,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `LeviLauncherUnlocked-vX.Y.Z-win-x64.zip` | 便携包，解压即用（含 exe 与协议文件） |
-| `LeviLauncher.exe` | 单文件，可直接替换旧版 |
+| `LeviLauncherUnlocked.zip` | 便携包，解压即用（含 exe 与协议文件） |
+| `LeviLauncherUnlocked.exe` | 单文件，直接运行或替换旧版 |
 
 该版本已包含：
 
@@ -283,8 +283,8 @@ LeviLauncherUnlocked/
 
 | 文件 | SHA256 |
 | --- | --- |
-| `LeviLauncher.exe` | `4E403AEEFF2018E1B2003B0FCFFDC81B84B575915A1830C60695B157D80F48EF` |
-| `LeviLauncherUnlocked-v1.1.0-win-x64.zip` | `30AC1EFAF74529CDDC04AD1966DD7478588B3D18F97EBECFCF75F52E6F853FDA` |
+| `LeviLauncherUnlocked.exe` | `4E403AEEFF2018E1B2003B0FCFFDC81B84B575915A1830C60695B157D80F48EF` |
+| `LeviLauncherUnlocked.zip` | `30AC1EFAF74529CDDC04AD1966DD7478588B3D18F97EBECFCF75F52E6F853FDA` |
 | `internal/leviloader/mcpatcher_core.dll` | `E37CC6F5E4FCFB3996CD696D298EB15A92B36706730A0F969F9856E888FA8434` |
 | `internal/leviloader/LeviLauncher.dll` | `E8C7C15BC7010CDBB1288FE62E1C7BA9C46E68BE07E7BF242FA76AF623E1E4FF` |
 
@@ -292,11 +292,11 @@ LeviLauncherUnlocked/
 
 ```powershell
 # 从 Releases 下载后校验
-Get-FileHash .\LeviLauncherUnlocked-v1.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LeviLauncherUnlocked.zip -Algorithm SHA256
 # 应与上表一致
 
 # 版本信息
-.\LeviLauncher.exe --version
+.\LeviLauncherUnlocked.exe --version
 # 应输出: LeviLauncher 1.1.0
 ```
 
