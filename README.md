@@ -1,6 +1,6 @@
 # LeviLauncherUnlocked
 
-基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher)  的二改版本。
+基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) 的二改版本。
 
 在保留上游启动器全部功能的基础上，主要做了两件事：
 
@@ -17,16 +17,18 @@
 
 **[→ 前往 Releases 下载](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)**
 
-每个版本提供两个文件,一个启动器一个源码：
+每个版本提供两个文件，一个启动器一个源码：
 
 | 文件 | 说明 |
 | --- | --- |
-| `LeviLauncher.exe` | 
+| `LeviLauncher.exe` | 启动器，直接运行 |
+| `LeviLauncherUnlocked-v1.1.0-source.zip` | 完整源码包 |
 
-> **打不开怎么办**：单文件版启动失败通常是缺少运行库。需要安装（VC++ 2015-2022 x64 与 Xbox_Gaming_Services），装完再打开主程序即可。
-VC运行库下载https://pan.huang1111.cn/s/Wqz3yf3
-Xbox_Gaming_Services下载https://www.mcappx.com/download/xbox-gaming-services/
-> 
+> **打不开怎么办**：启动失败通常是缺少运行库，需要安装 **VC++ 2015-2022 x64** 与 **Xbox Gaming Services**，装完再打开主程序即可。
+>
+> - VC 运行库下载：https://pan.huang1111.cn/s/Wqz3yf3
+> - Xbox Gaming Services 下载：https://www.mcappx.com/download/xbox-gaming-services/
+
 如果你想自己编译，见下方 [构建](#构建)。
 
 ---
@@ -39,7 +41,6 @@ Xbox_Gaming_Services下载https://www.mcappx.com/download/xbox-gaming-services/
 - [构建](#构建)
 - [协议](#协议)
 - [第三方项目与致谢](#第三方项目与致谢)
-- [构建产物校验](#构建产物校验)
 
 ---
 
@@ -108,6 +109,9 @@ go build -tags production -trimpath -buildvcs=false \
 ```bash
 task windows:build PRODUCTION=true ARCH=amd64
 ```
+
+---
+
 ## 协议
 
 **本项目采用 GNU General Public License v3.0 only（GPL-3.0-only）分发。**
