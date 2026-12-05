@@ -1,0 +1,1 @@
+var e={afdian:`https://afdian.com/a/DreamGuXiang`,patreon:`https://www.patreon.com/c/DreamGuXiang`};export{e as t};

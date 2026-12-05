@@ -1,0 +1,1 @@
+import{O as e,k as t}from"./dist-e7X3fBG5.js";var n=e(t.Clipboard),r=0;function i(e){return n(r,{text:e})}export{i as t};

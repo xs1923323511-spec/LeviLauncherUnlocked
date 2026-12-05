@@ -1,0 +1,1 @@
+var e=`app.experimental.instanceBackup`,t=`app-experimental-features-changed`,n=()=>{try{return localStorage.getItem(e)===`true`}catch{return!1}},r=n=>{try{localStorage.setItem(e,n?`true`:`false`),window.dispatchEvent(new CustomEvent(t,{detail:{instanceBackup:n}}))}catch{}};export{r as n,n as r,t};

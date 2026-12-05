@@ -1,0 +1,45 @@
+# LeviLauncherUnlocked
+
+# This repository intentionally commits the prebuilt launcher and the two
+# native DLLs required to build from source. Keep them out of the ignore list.
+
+# Dependency / build caches
+node_modules/
+.task/
+__pycache__/
+
+# Go build outputs (other than the committed bin/LeviLauncher.exe)
+*.test
+*.out
+go.work
+
+# Nested build dirs produced by wails/task
+build/bin
+build/versions
+build/darwin/
+build/ios/
+build/linux/
+logs
+
+# Generated per-build assets
+build/windows/nsis/wails_tools.nsh
+build/windows/wails.exe.manifest
+
+# Native sources are tracked; compiled intermediates are not
+/native/*
+!/native/levilauncher/
+
+# Editors / OS
+.idea
+.vscode
+/.vs
+.claude
+.cursor
+.windsurf
+.agent
+.trae
+.kiro
+.env
+*.exe~
+.DS_Store
+Thumbs.db

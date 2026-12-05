@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-hePW80VL.js";import{o as t}from"./vendor-framer-_nuXrkmS.js";import{I as n}from"./App-DsdlWXiW.js";var r=e(t(),1),i=e=>{let{setCurrentTitle:t}=n();(0,r.useEffect)(()=>{t(e?.trim()||``)},[e,t])};export{i as t};
