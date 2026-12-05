@@ -1,6 +1,6 @@
 # LeviLauncherUnlocked
 
-基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) **v1.1.0** 的二改版本。
+基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher)  的二改版本。
 
 在保留上游启动器全部功能的基础上，主要做了两件事：
 
