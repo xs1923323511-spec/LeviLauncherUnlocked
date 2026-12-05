@@ -21,10 +21,10 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `LeviLauncherUnlocked.zip` | **推荐**。内含主程序、运行库安装包与协议文件。解压后若打不开，先运行包内的运行库安装程序，再启动主程序 |
-| `LeviLauncherUnlocked.exe` | 单文件版。系统已装好 VC++ 运行库与 WebView2 时可直接运行；打不开请改用上面的 zip 版 |
+| `LeviLauncherUnlocked.zip` | 内含主程序、运行库安装包与协议文件。解压后若打不开，先运行包内的运行库安装程序，再启动主程序 |
+| `LeviLauncherUnlocked.exe` | **推荐**单文件版。系统已装好 VC++ 运行库与Xbox_Gaming_Services时可直接运行；打不开请改用上面的 zip 版 |
 
-> **打不开怎么办**：单文件版启动失败通常是缺少运行库。下载 zip 版，运行里面附带的运行库安装程序（VC++ 2015-2022 x64 与 WebView2），装完再打开主程序即可。
+> **打不开怎么办**：单文件版启动失败通常是缺少运行库。下载 zip 版，运行里面附带的运行库安装程序（VC++ 2015-2022 x64 与 Xbox_Gaming_Services），装完再打开主程序即可。
 
 如果你想自己编译，见下方 [构建](#构建)。
 
@@ -124,7 +124,7 @@ task windows:build PRODUCTION=true ARCH=amd64
 
 完整协议文本见仓库根目录的 [`COPYING`](COPYING)。
 
-原因：本项目是基于 LeviLauncher v1.1.0 的衍生作品。上游 LeviLauncher 采用 GPL-3.0-only，其 `THIRD_PARTY_NOTICES` 中明确列出 copyleft 组件，并要求"整个启动器作为一个整体按 GPL v3 分发"。因此本二改版本延续 GPL-3.0-only，全部改动均在此仓库中开源可查。
+原因：本项目是基于 LeviLauncher的衍生作品。上游 LeviLauncher 采用 GPL-3.0-only，其 `THIRD_PARTY_NOTICES` 中明确列出 copyleft 组件，并要求"整个启动器作为一个整体按 GPL v3 分发"。因此本二改版本延续 GPL-3.0-only，全部改动均在此仓库中开源可查。
 
 你可以自由使用、修改和再分发本项目，但必须遵守 GPL-3.0 的条款，包括但不限于：
 
@@ -161,32 +161,6 @@ task windows:build PRODUCTION=true ARCH=amd64
 `mcpatcher_core.dll`（SHA256 `E37CC6F5E4FCFB3996CD696D298EB15A92B36706730A0F969F9856E888FA8434`）来自该项目 4.1 发行版。根据作者 README，其 4.0 之后的核心为**闭源实现，未声明开源许可**，仓库未提供 LICENSE 文件，因此它作为**单独分发的第三方二进制组件**随本项目附带，作者的著作权归其所有。本项目未包含也没有分发 MCPatcher 的源码，仅按其 README 中描述的方式作为 `preload-native` 模块引用该二进制文件。若权利人有任何异议，请通过 issue 联系，我们会及时处理。
 
 MCPatcher 项目自述其上游为 MCUnlock++，本项目对此一并致谢。
-
----
-
-## 构建产物校验
-
-仓库只存放源码；预编译构建物发布在 [Releases](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases) 页面。
-
-这样做的原因：每个版本的 exe 约 40 MB，若纳入 git，1.2.0、1.3.0 每发一次都会在历史中再存一份，仓库会不断膨胀。二进制走 Releases，源码走 git，两边都干净。
-
-### 仓库结构
-
-```text
-LeviLauncherUnlocked/
-├── internal/leviloader/
-│   ├── LeviLauncher.dll        # 原生加载器（go:embed 必需，已入库）
-│   └── mcpatcher_core.dll      # MCPatcher 4.1 核心（go:embed 必需，已入库）
-├── frontend/src/               # 界面源码（dist 与 bindings 为生成物，不入库）
-├── internal/ cmd/ build/ native/ scripts/
-├── README.md / LICENSE / COPYING / THIRD_PARTY_NOTICES
-└── go.mod / go.sum / main.go / Taskfile.yml
-```
-
-> 上游启动器的功能说明见 [docs.levimc.org/LeviLauncher](https://docs.levimc.org/LeviLauncher/)（本仓库不含上游文档站源码）。
-
-> 两个 DLL 是有意入库的：它们通过 `go:embed` 编译进 exe，缺了就无法构建。
-
 ### v1.1.0 校验值
 
 | 文件 | SHA256 |
