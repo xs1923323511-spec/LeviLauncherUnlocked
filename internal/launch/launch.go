@@ -114,10 +114,12 @@ func gameProcessIDs(versionDir string) map[uint32]struct{} {
 	return pids
 }
 
-// MOD: terminate the game processes of versionDir when they hung during
-// startup and never created a window. Only processes running from that
-// instance directory are touched.
-func terminateHungGame(versionDir string) {
+// TerminateGameProcesses ends every Minecraft process running from versionDir.
+//
+// MOD: used to clear a process left behind by a startup that hung without ever
+// creating a window, so the next launch starts clean instead of being refused
+// as "already running". Only the given instance directory is touched.
+func TerminateGameProcesses(versionDir string) {
 	for pid := range gameProcessIDs(versionDir) {
 		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid)
 		if err != nil {
@@ -315,7 +317,7 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 		// is stuck during startup, which happens when a native preload module
 		// deadlocks with LeviLamina. Terminate it here so the next launch
 		// attempt is not rejected with "ERR_GAME_ALREADY_RUNNING".
-		terminateHungGame(versionDir)
+		TerminateGameProcesses(versionDir)
 		sink.Emit(EventMcLaunchFailed, "ERR_LAUNCH_GAME: the game process is running but never showed a window")
 		if gui {
 			discord.SetLauncherIdle()
