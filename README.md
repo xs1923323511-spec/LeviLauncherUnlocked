@@ -17,20 +17,14 @@
 
 **[→ 前往 Releases 下载](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)**
 
-每个版本提供：
+每个版本提供两个文件，按需选择：
 
 | 文件 | 说明 |
 | --- | --- |
-| `LeviLauncherUnlocked.zip` | 便携包，解压即用（含 exe 与协议文件） |
-| `LeviLauncherUnlocked.exe` | 单文件，直接运行或替换旧版 |
+| `LeviLauncherUnlocked.zip` | **推荐**。内含主程序、运行库安装包与协议文件。解压后若打不开，先运行包内的运行库安装程序，再启动主程序 |
+| `LeviLauncherUnlocked.exe` | 单文件版。系统已装好 VC++ 运行库与 WebView2 时可直接运行；打不开请改用上面的 zip 版 |
 
-该版本已包含：
-
-- 完整的授权检查绕过
-- 内嵌的 MCPatcher 4.1 核心 DLL（安装实例时自动部署）
-- 全部界面资源与语言包
-
-> 二进制为 x64 单文件，无需额外运行库；仍需要系统已安装 Microsoft Edge WebView2 Runtime（Windows 10/11 通常自带）。
+> **打不开怎么办**：单文件版启动失败通常是缺少运行库。下载 zip 版，运行里面附带的运行库安装程序（VC++ 2015-2022 x64 与 WebView2），装完再打开主程序即可。
 
 如果你想自己编译，见下方 [构建](#构建)。
 
@@ -41,7 +35,6 @@
 - [下载](#下载)
 - [功能](#功能)
 - [二改内容](#二改内容)
-- [全部改动文件清单](#全部改动文件清单)
 - [构建](#构建)
 - [协议](#协议)
 - [第三方项目与致谢](#第三方项目与致谢)
@@ -58,105 +51,18 @@
 - 图形界面与命令行两种使用方式
 - 内置 lip 兼容包管理器、LeviLamina 集成、内容管理、备份与还原等
 
-二改新增：
-
-- 安装 GDK 版本时不再因 `ERR_LICENSE_FULL_REQUIRED` / `ERR_LICENSE_NOT_ENTITLED` 中断
-- 账号面板与 CLI 的授权状态显示为已授权
-- 所有由此启动器安装的实例自动解除游戏内试用模式，覆盖 GDK 与 UWP x64
-
 ---
 
 ## 二改内容
 
-所有改动在源码中以 `MOD:` 注释标记，便于与上游 diff 对照。核心改动如下：
+相比上游 LeviLauncher v1.1.0，本版本实现了：
 
-### 授权检查绕过
+- **安装不再被授权中断**：微软返回试用许可或账号未授权时，GDK 版本仍可正常安装
+- **游戏内不再显示试用模式**：新装和已有实例都自动生效，覆盖 GDK 与 UWP x64
+- **授权状态统一显示为已授权**：界面与命令行一致
+- **模组列表不显示 MCPatcher**：保持列表整洁，不影响其他模组的识别与使用
 
-| 文件 | 改动 |
-| --- | --- |
-| `internal/nativeinstall/entitlements_windows.go` | `checkGameLicenses` 直接返回 `authorized`，不查询微软授权服务 |
-| `internal/nativeinstall/license_windows.go` | 接受 `Trial` 许可，取消 full-license 门槛 |
-| `internal/mcservice/installer.go` | `RequireFullLicense` 改为 `false` |
-| `internal/app/service_user.go` | 账号服务的授权查询直接返回已授权 |
-| `internal/cli/cmd_installer.go` | CLI 授权状态固定为 `authorized` |
-| `internal/cli/cmd_create.go` | 跳过安装前的账号/授权门禁 |
-| `internal/cli/cmd_account.go` | CLI 账号状态显示双通道已授权 |
-| `frontend/src/components/UserAvatar.tsx` | 界面固定显示授权成功 |
-
-### 界面隐藏 MCPatcher
-
-MCPatcher 会作为原生模块出现在模组列表里。为保持列表干净，在展示层做了过滤，但不影响它被加载：
-
-| 文件 | 改动 |
-| --- | --- |
-| `internal/app/service_mods.go` | `ModsService.GetMods` 过滤掉 `MCPatcher` |
-| `frontend/src/utils/modIntelligenceResolver.ts` | `filterVisibleMods` 同步过滤 |
-
-底层 `mods.GetMods()` 保持原样，因此启动加载逻辑（`PatchAndActivate` / `uwpNativePreparation`）仍能识别并加载该模块。其他模组识别不受任何影响。
-
-### 游戏内授权解除
-
-| 文件 | 改动 |
-| --- | --- |
-| `internal/leviloader/leviloader.go` | 内嵌 `mcpatcher_core.dll`，在 `EnsureForVersion` 中自动部署到 `<实例>/mods/MCPatcher/` |
-
-`EnsureForVersion` 是 GDK 安装、UWP 安装、启动激活与全量迁移的公共路径，因此新装和已装实例都会被自动处理。部署是幂等的：文件缺失或被改动时重写，不影响同目录下的其他模组。
-
-部署后的目录结构：
-
-```
-<实例目录>/mods/MCPatcher/
-├── mcpatcher_core.dll
-└── manifest.json
-```
-
-`manifest.json` 内容：
-
-```json
-{
-  "name": "MCPatcher",
-  "entry": "mcpatcher_core.dll",
-  "type": "preload-native"
-}
-```
-
-> 说明：MCPatcher 为 x64 原生模块，仅对 x64 实例生效；x86 / ARM64 的 UWP 包仍可正常启动纯净游戏。
-
-### 其他修正
-
-- `internal/update/update.go`：应用版本从内置占位值改为 `1.1.0`
-- 补充了编译所需的 `internal/leviloader/LeviLauncher.dll`（上游未纳入 git，由官方 v1.1.0 发行包提取）
-- 调整了若干与上述行为冲突的单元测试
-
----
-
-## 全部改动文件清单
-
-共 **15 个源码文件、22 处改动**，全部以 `MOD:` 注释标记，可直接 grep 审计：
-
-```bash
-grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
-```
-
-| 文件 | 标记数 |
-| --- | --- |
-| `internal/nativeinstall/license_windows.go` | 1 |
-| `internal/nativeinstall/entitlements_windows.go` | 1 |
-| `internal/nativeinstall/install_windows.go` | 2 |
-| `internal/mcservice/installer.go` | 1 |
-| `internal/app/service_user.go` | 2 |
-| `internal/app/service_mods.go` | 1 |
-| `internal/leviloader/leviloader.go` | 2 |
-| `internal/cli/cmd_installer.go` | 1 |
-| `internal/cli/cmd_create.go` | 1 |
-| `internal/cli/cmd_account.go` | 3 |
-| `frontend/src/components/UserAvatar.tsx` | 2 |
-| `frontend/src/utils/modIntelligenceResolver.ts` | 1 |
-| `internal/cli/cmd_account_test.go` | 1 |
-| `internal/cli/cmd_create_test.go` | 2 |
-| `internal/cli/cmd_mod_test.go` | 1 |
-
-> 若需精确 diff，可与上游 tag `v1.1.0`（commit `1fd8d09d86de8438444b789dde75094df2a4a012`）对比。
+以上全部自动完成，无需手动配置。
 
 ---
 
@@ -218,7 +124,7 @@ task windows:build PRODUCTION=true ARCH=amd64
 
 完整协议文本见仓库根目录的 [`COPYING`](COPYING)。
 
-原因：本项目是基于 LeviLauncher v1.1.0 的衍生作品。上游 LeviLauncher 采用 GPL-3.0-only，其 `THIRD_PARTY_NOTICES` 中明确列出 copyleft 组件，并要求"整个启动器作为一个整体按 GPL v3 分发"。因此本二改版本延续 GPL-3.0-only，并保持所有 `MOD:` 改动开源可查。
+原因：本项目是基于 LeviLauncher v1.1.0 的衍生作品。上游 LeviLauncher 采用 GPL-3.0-only，其 `THIRD_PARTY_NOTICES` 中明确列出 copyleft 组件，并要求"整个启动器作为一个整体按 GPL v3 分发"。因此本二改版本延续 GPL-3.0-only，全部改动均在此仓库中开源可查。
 
 你可以自由使用、修改和再分发本项目，但必须遵守 GPL-3.0 的条款，包括但不限于：
 
@@ -306,4 +212,3 @@ Get-FileHash .\LeviLauncherUnlocked.zip -Algorithm SHA256
 
 - 生产构建（`-tags production -trimpath -buildvcs=false -ldflags="-H windowsgui"`）
 - 内嵌的 `mcpatcher_core.dll` 与 MCPatcher 4.1 官方发行版逐字节一致
-- 源码中所有二次开发处均以 `MOD:` 注释标记，便于审计
