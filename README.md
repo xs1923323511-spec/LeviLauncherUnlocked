@@ -12,6 +12,9 @@
 
 - [这个项目做什么](#这个项目做什么)
 - [功能](#功能)
+  - [上游原有功能（全部保留）](#上游原有功能全部保留)
+  - [本版本新增](#本版本新增)
+  - [二改改动清单](#二改改动清单)
 - [下载与安装](#下载与安装)
 - [使用说明](#使用说明)
 - [常见问题](#常见问题)
@@ -58,6 +61,34 @@ Microsoft Store 版 Minecraft 基岩版在没有正版授权时会有两层限�
 | **模组列表不显示内部模块** | 保持列表整洁，不影响其他模组的识别、启用与更新 |
 
 以上全部自动完成，不需要任何手动配置或额外操作。
+
+### 二改改动清单
+
+按 GPL-3.0 的要求，这里列出相对于上游的全部修改。每处改动在源码中均以 `MOD:` 注释标记，可用下面的命令定位：
+
+```bash
+grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
+```
+
+| 文件 | 改动内容 |
+| --- | --- |
+| `internal/nativeinstall/license_windows.go` | 接受试用许可，不再因许可类型不是 Full 而中断 |
+| `internal/nativeinstall/entitlements_windows.go` | 授权状态查询直接返回已授权，不请求微软授权服务 |
+| `internal/nativeinstall/install_windows.go` | 安装时优先使用本地提供的内容密钥 |
+| `internal/mcservice/installer.go` | 安装选项不再强制要求完整授权 |
+| `internal/app/service_user.go` | 账号服务的授权信息返回已授权 |
+| `internal/app/service_mods.go` | 对外模组列表过滤内部模块 |
+| `internal/leviloader/leviloader.go` | 内嵌授权解除模块，并在每个实例自动部署与刷新 |
+| `internal/launch/launch.go` | 窗口检测增加容错，放宽等待上限 |
+| `internal/cli/cmd_installer.go` | 命令行授权状态显示 |
+| `internal/cli/cmd_create.go` | 命令行安装前的授权门禁 |
+| `internal/cli/cmd_account.go` | 命令行账号授权状态 |
+| `internal/update/update.go` | 版本信息 |
+| `frontend/src/components/UserAvatar.tsx` | 界面账号面板的授权状态 |
+| `frontend/src/utils/modIntelligenceResolver.ts` | 界面模组列表过滤 |
+| `internal/cli/cmd_account_test.go`<br>`internal/cli/cmd_create_test.go`<br>`internal/cli/cmd_mod_test.go` | 适配上述行为的单元测试 |
+
+如需精确对照，可与上游对应版本的 tag 做 diff。
 
 ---
 
