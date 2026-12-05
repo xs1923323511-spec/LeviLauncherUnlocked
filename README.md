@@ -11,15 +11,20 @@
 
 ---
 
-## 快速开始
+## 下载
 
-不想自己编译，直接下载现成构建：
+预编译构建发布在 **Releases** 页面，不占用仓库体积：
 
-```text
-Releases/LeviLauncherUnlocked-v1.1.0-win-x64.zip
-```
+**[→ 前往 Releases 下载](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)**
 
-解压后运行 `LeviLauncher.exe` 即可。该版本已包含：
+每个版本提供：
+
+| 文件 | 说明 |
+| --- | --- |
+| `LeviLauncherUnlocked-vX.Y.Z-win-x64.zip` | 便携包，解压即用（含 exe 与协议文件） |
+| `LeviLauncher.exe` | 单文件，可直接替换旧版 |
+
+该版本已包含：
 
 - 完整的授权检查绕过
 - 内嵌的 MCPatcher 4.1 核心 DLL（安装实例时自动部署）
@@ -27,11 +32,13 @@ Releases/LeviLauncherUnlocked-v1.1.0-win-x64.zip
 
 > 二进制为 x64 单文件，无需额外运行库；仍需要系统已安装 Microsoft Edge WebView2 Runtime（Windows 10/11 通常自带）。
 
+如果你想自己编译，见下方 [构建](#构建)。
+
 ---
 
 ## 目录
 
-- [快速开始](#快速开始)
+- [下载](#下载)
 - [功能](#功能)
 - [二改内容](#二改内容)
 - [全部改动文件清单](#全部改动文件清单)
@@ -157,6 +164,8 @@ grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
 
 仓库已包含编译所需的两个原生 DLL（`LeviLauncher.dll` 与 `mcpatcher_core.dll`），因此**无需 xmake / MSVC 重新编译原生组件**。
 
+> `frontend/dist` 与 `frontend/bindings` 是生成物，不在仓库中，首次构建会自动生成。
+
 工具链：
 
 - Go 1.27.3
@@ -164,19 +173,13 @@ grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
 - Wails CLI v3.0.0-beta.19：`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.19`
 - Go Task：`go install github.com/go-task/task/v3/cmd/task@latest`
 
-常规构建（会自动调用 xmake 重编原生 DLL，通常不需要）：
+推荐的手动构建步骤（跳过 xmake 原生重编）：
 
 ```bash
-task windows:build PRODUCTION=true ARCH=amd64
-```
-
-跳过原生重编的手动构建（推荐，因为 DLL 已随仓库提供）：
-
-```bash
-# 1) 生成 Wails 绑定
+# 1) 生成 Wails 绑定（输出到 frontend/bindings）
 wails3 generate bindings -f "-tags production" -clean=true
 
-# 2) 构建前端
+# 2) 构建前端（输出到 frontend/dist，go:embed 需要它）
 cd frontend && npm ci && npm run build && cd ..
 
 # 3) 生成 Windows 资源
@@ -191,7 +194,21 @@ go build -tags production -trimpath -buildvcs=false \
   -ldflags="-H windowsgui" -o bin/LeviLauncher.exe
 ```
 
-产物为 `bin/LeviLauncher.exe`。
+产物为 `bin/LeviLauncher.exe`（`bin/` 已被 gitignore）。
+
+也可用 Taskfile（会额外调用 xmake 重编原生 DLL，通常不需要）：
+
+```bash
+task windows:build PRODUCTION=true ARCH=amd64
+```
+
+### 发布新版本
+
+1. 改 `build/config.yml` 的 `version` 与 `internal/update/update.go` 的 `appVersion`
+2. 按上面步骤构建
+3. 打包 `LeviLauncher.exe` + `LICENSE` / `COPYING` / `THIRD_PARTY_NOTICES` / `README.md` 为 zip
+4. 在 GitHub 页面新建 Release，上传 zip 和 exe 作为附件
+5. 提交源码改动（只有源码会进 git，仓库体积不会随版本膨胀）
 
 ---
 
@@ -243,40 +260,44 @@ MCPatcher 项目自述其上游为 MCUnlock++，本项目对此一并致谢。
 
 ## 构建产物校验
 
-本仓库同时提供源码与预编译构建物。
+仓库只存放源码；预编译构建物发布在 [Releases](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases) 页面。
 
-### 目录结构
+这样做的原因：每个版本的 exe 约 40 MB，若纳入 git，1.2.0、1.3.0 每发一次都会在历史中再存一份，仓库会不断膨胀。二进制走 Releases，源码走 git，两边都干净。
+
+### 仓库结构
 
 ```text
 LeviLauncherUnlocked/
-├── bin/LeviLauncher.exe                        # 直接可运行的生产构建
-├── Releases/
-│   └── LeviLauncherUnlocked-v1.1.0-win-x64.zip # 便携发行包（含协议文件）
 ├── internal/leviloader/
-│   ├── LeviLauncher.dll                        # 原生加载器（编译必需）
-│   └── mcpatcher_core.dll                      # MCPatcher 4.1 核心（编译必需）
+│   ├── LeviLauncher.dll        # 原生加载器（go:embed 必需，已入库）
+│   └── mcpatcher_core.dll      # MCPatcher 4.1 核心（go:embed 必需，已入库）
+├── frontend/src/               # 界面源码（dist 与 bindings 为生成物，不入库）
+├── internal/ cmd/ build/ native/ docs/ scripts/
 ├── README.md / LICENSE / COPYING / THIRD_PARTY_NOTICES
-└── （其余为完整上游源码）
+└── go.mod / go.sum / main.go / Taskfile.yml
 ```
 
-### 校验值
+> 两个 DLL 是有意入库的：它们通过 `go:embed` 编译进 exe，缺了就无法构建。
+
+### v1.1.0 校验值
 
 | 文件 | SHA256 |
 | --- | --- |
-| `bin/LeviLauncher.exe` | `4E403AEEFF2018E1B2003B0FCFFDC81B84B575915A1830C60695B157D80F48EF` |
-| `Releases/LeviLauncherUnlocked-v1.1.0-win-x64.zip` | `30AC1EFAF74529CDDC04AD1966DD7478588B3D18F97EBECFCF75F52E6F853FDA` |
+| `LeviLauncher.exe` | `4E403AEEFF2018E1B2003B0FCFFDC81B84B575915A1830C60695B157D80F48EF` |
+| `LeviLauncherUnlocked-v1.1.0-win-x64.zip` | `30AC1EFAF74529CDDC04AD1966DD7478588B3D18F97EBECFCF75F52E6F853FDA` |
 | `internal/leviloader/mcpatcher_core.dll` | `E37CC6F5E4FCFB3996CD696D298EB15A92B36706730A0F969F9856E888FA8434` |
 | `internal/leviloader/LeviLauncher.dll` | `E8C7C15BC7010CDBB1288FE62E1C7BA9C46E68BE07E7BF242FA76AF623E1E4FF` |
 
 ### 验证方式
 
 ```powershell
-# 版本信息
-.\bin\LeviLauncher.exe --version
-# 应输出: LeviLauncher 1.1.0
+# 从 Releases 下载后校验
+Get-FileHash .\LeviLauncherUnlocked-v1.1.0-win-x64.zip -Algorithm SHA256
+# 应与上表一致
 
-# 校验下载的构建物
-Get-FileHash .\Releases\LeviLauncherUnlocked-v1.1.0-win-x64.zip -Algorithm SHA256
+# 版本信息
+.\LeviLauncher.exe --version
+# 应输出: LeviLauncher 1.1.0
 ```
 
 构建特征：

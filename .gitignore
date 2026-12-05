@@ -1,14 +1,25 @@
 # LeviLauncherUnlocked
 
-# This repository intentionally commits the prebuilt launcher and the two
-# native DLLs required to build from source. Keep them out of the ignore list.
+# ---------------------------------------------------------------------------
+# Build artifacts are NOT stored in git.
+# Prebuilt binaries are published on the GitHub Releases page instead, so the
+# repository stays small across versions (1.1.0, 1.2.0, ...).
+# ---------------------------------------------------------------------------
+/bin/
+/Releases/
+
+# Generated per-build frontend output. Regenerate with:
+#   wails3 generate bindings -f "-tags production" -clean=true
+#   cd frontend && npm ci && npm run build
+frontend/dist/
+frontend/bindings/
 
 # Dependency / build caches
 node_modules/
 .task/
 __pycache__/
 
-# Go build outputs (other than the committed bin/LeviLauncher.exe)
+# Go build outputs
 *.test
 *.out
 go.work
@@ -28,6 +39,10 @@ build/windows/wails.exe.manifest
 # Native sources are tracked; compiled intermediates are not
 /native/*
 !/native/levilauncher/
+
+# The two DLLs under internal/leviloader ARE tracked on purpose:
+# LeviLauncher.dll (native loader) and mcpatcher_core.dll (MCPatcher 4.1)
+# are required by go:embed to build from source.
 
 # Editors / OS
 .idea

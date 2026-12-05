@@ -1,1 +1,0 @@
-import{n as e}from"./index-DjOaDQvp.js";import{a as t}from"./vendor-utils-COmMhDsC.js";var n=()=>e(t.resolvedLanguage||t.language||``);export{n as t};

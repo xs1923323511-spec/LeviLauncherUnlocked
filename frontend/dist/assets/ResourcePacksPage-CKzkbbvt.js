@@ -1,1 +1,0 @@
-import{a as e}from"./vendor-framer-_nuXrkmS.js";import{t}from"./PackListPage-7lAt4EXP.js";var n=e();function r(){return(0,n.jsx)(t,{kind:`resource`})}export{r as default};

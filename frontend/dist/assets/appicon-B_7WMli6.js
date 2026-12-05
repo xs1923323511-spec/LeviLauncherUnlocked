@@ -1,1 +1,0 @@
-var e=``+new URL(`appicon-C_ZZH6m6.png`,import.meta.url).href;export{e as t};
