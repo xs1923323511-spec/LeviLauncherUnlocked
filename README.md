@@ -272,10 +272,12 @@ LeviLauncherUnlocked/
 │   ├── LeviLauncher.dll        # 原生加载器（go:embed 必需，已入库）
 │   └── mcpatcher_core.dll      # MCPatcher 4.1 核心（go:embed 必需，已入库）
 ├── frontend/src/               # 界面源码（dist 与 bindings 为生成物，不入库）
-├── internal/ cmd/ build/ native/ docs/ scripts/
+├── internal/ cmd/ build/ native/ scripts/
 ├── README.md / LICENSE / COPYING / THIRD_PARTY_NOTICES
 └── go.mod / go.sum / main.go / Taskfile.yml
 ```
+
+> 上游启动器的功能说明见 [docs.levimc.org/LeviLauncher](https://docs.levimc.org/LeviLauncher/)（本仓库不含上游文档站源码）。
 
 > 两个 DLL 是有意入库的：它们通过 `go:embed` 编译进 exe，缺了就无法构建。
 
