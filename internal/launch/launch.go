@@ -167,16 +167,27 @@ func waitForGameWindow(ctx context.Context, versionDir string, timeout time.Dura
 	defer ticker.Stop()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	// MOD: a momentary failure to read the process list must not be reported as
+	// "the game never showed a window". While the game loads native hooks and
+	// compiles shaders, QueryFullProcessImageName can fail for a moment, which
+	// used to end the wait immediately. Tolerate a short unreadable interval.
+	var emptyStreak int
+	const maxEmptyStreak = 40 // 40 * 250ms = 10s
 	for {
 		if ctx.Err() != nil {
 			return false, false, true
 		}
 		pids := gameProcessIDs(versionDir)
 		if len(pids) == 0 {
-			return false, false, false
-		}
-		if isGameWindowVisible(pids) {
-			return true, true, false
+			emptyStreak++
+			if emptyStreak >= maxEmptyStreak {
+				return false, false, false
+			}
+		} else {
+			emptyStreak = 0
+			if isGameWindowVisible(pids) {
+				return true, true, false
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -199,9 +210,12 @@ func MonitorGameProcess(ctx context.Context, versionDir string, launchPID int) {
 
 // Default limits of the game monitor: how long it waits for the game
 // process, and then for its window.
+// MOD: the window limit is raised from 60s to 180s. With native hooks and
+// shader packs the first launch can take well over a minute before the game
+// window appears, and reporting "never showed a window" at 60s was wrong.
 const (
 	defaultProcessTimeout = 120 * time.Second
-	defaultWindowTimeout  = 60 * time.Second
+	defaultWindowTimeout  = 180 * time.Second
 )
 
 type monitorTimeoutsKey struct{}

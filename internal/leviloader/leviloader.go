@@ -122,7 +122,14 @@ func EnsureForVersion(ctx context.Context, versionDir string) error {
 }
 
 // ensureMCPatcher writes the bundled MCPatcher core DLL and its manifest into
-// <versionDir>/mods/MCPatcher. It is idempotent and rewrites stale files.
+// <versionDir>/mods/MCPatcher.
+//
+// MOD: the files are rewritten on every call instead of only when their bytes
+// differ. A stale on-disk copy once made the game hang during startup even
+// though its content matched the embedded one; replacing the file fixed it, so
+// refreshing it on each launch keeps that state clean. Writing the 16 KB DLL
+// costs a few milliseconds, and when the file cannot be replaced (the game is
+// already running) the existing copy is kept instead of failing the launch.
 func ensureMCPatcher(ctx context.Context, versionDir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -132,27 +139,18 @@ func ensureMCPatcher(ctx context.Context, versionDir string) error {
 		return err
 	}
 	dllDest := filepath.Join(modDir, mcpatcherEntryName)
-	if !fileMatchesBytes(dllDest, embeddedMCPatcher) {
-		if err := fsx.WriteFileAtomic(dllDest, embeddedMCPatcher, 0o644); err != nil {
+	if err := fsx.WriteFileAtomic(dllDest, embeddedMCPatcher, 0o644); err != nil {
+		if _, statErr := os.Stat(dllDest); statErr != nil {
 			return err
 		}
 	}
 	manifestDest := filepath.Join(modDir, "manifest.json")
-	if b, err := os.ReadFile(manifestDest); err != nil || string(b) != mcpatcherManifest {
-		if err := fsx.WriteFileAtomic(manifestDest, []byte(mcpatcherManifest), 0o644); err != nil {
+	if err := fsx.WriteFileAtomic(manifestDest, []byte(mcpatcherManifest), 0o644); err != nil {
+		if _, statErr := os.Stat(manifestDest); statErr != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func fileMatchesBytes(path string, want []byte) bool {
-	fi, err := os.Stat(path)
-	if err != nil || fi.Size() != int64(len(want)) {
-		return false
-	}
-	h, err := fileSHA256(path)
-	return err == nil && bytes.Equal(h, bytesSHA256(want))
 }
 
 func removeLegacyProxy(dir string) error {
