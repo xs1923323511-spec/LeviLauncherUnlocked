@@ -122,14 +122,12 @@ func EnsureForVersion(ctx context.Context, versionDir string) error {
 }
 
 // ensureMCPatcher writes the bundled MCPatcher core DLL and its manifest into
-// <versionDir>/mods/MCPatcher.
+// <versionDir>/mods/MCPatcher when they are missing or stale.
 //
-// MOD: the files are rewritten on every call instead of only when their bytes
-// differ. A stale on-disk copy once made the game hang during startup even
-// though its content matched the embedded one; replacing the file fixed it, so
-// refreshing it on each launch keeps that state clean. Writing the 16 KB DLL
-// costs a few milliseconds, and when the file cannot be replaced (the game is
-// already running) the existing copy is kept instead of failing the launch.
+// The files are only rewritten when their bytes differ. Rewriting them on every
+// launch was tried and reverted: replacing the DLL immediately before starting
+// the game made it exit silently during startup, because the freshly renamed
+// file could not be loaded in time.
 func ensureMCPatcher(ctx context.Context, versionDir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -139,18 +137,27 @@ func ensureMCPatcher(ctx context.Context, versionDir string) error {
 		return err
 	}
 	dllDest := filepath.Join(modDir, mcpatcherEntryName)
-	if err := fsx.WriteFileAtomic(dllDest, embeddedMCPatcher, 0o644); err != nil {
-		if _, statErr := os.Stat(dllDest); statErr != nil {
+	if !fileMatchesBytes(dllDest, embeddedMCPatcher) {
+		if err := fsx.WriteFileAtomic(dllDest, embeddedMCPatcher, 0o644); err != nil {
 			return err
 		}
 	}
 	manifestDest := filepath.Join(modDir, "manifest.json")
-	if err := fsx.WriteFileAtomic(manifestDest, []byte(mcpatcherManifest), 0o644); err != nil {
-		if _, statErr := os.Stat(manifestDest); statErr != nil {
+	if b, err := os.ReadFile(manifestDest); err != nil || string(b) != mcpatcherManifest {
+		if err := fsx.WriteFileAtomic(manifestDest, []byte(mcpatcherManifest), 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func fileMatchesBytes(path string, want []byte) bool {
+	fi, err := os.Stat(path)
+	if err != nil || fi.Size() != int64(len(want)) {
+		return false
+	}
+	h, err := fileSHA256(path)
+	return err == nil && bytes.Equal(h, bytesSHA256(want))
 }
 
 func removeLegacyProxy(dir string) error {

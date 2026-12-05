@@ -114,6 +114,20 @@ func gameProcessIDs(versionDir string) map[uint32]struct{} {
 	return pids
 }
 
+// MOD: terminate the game processes of versionDir when they hung during
+// startup and never created a window. Only processes running from that
+// instance directory are touched.
+func terminateHungGame(versionDir string) {
+	for pid := range gameProcessIDs(versionDir) {
+		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid)
+		if err != nil {
+			continue
+		}
+		_ = windows.TerminateProcess(h, 1)
+		_ = windows.CloseHandle(h)
+	}
+}
+
 func isProcessAlive(pid uint32) bool {
 	if pid == 0 {
 		return false
@@ -297,6 +311,11 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 		if launchBehaviorApplied && !userHidLauncher.Load() {
 			RestoreLauncherWindow()
 		}
+		// MOD: the game never showed a window. If its process is still alive it
+		// is stuck during startup, which happens when a native preload module
+		// deadlocks with LeviLamina. Terminate it here so the next launch
+		// attempt is not rejected with "ERR_GAME_ALREADY_RUNNING".
+		terminateHungGame(versionDir)
 		sink.Emit(EventMcLaunchFailed, "ERR_LAUNCH_GAME: the game process is running but never showed a window")
 		if gui {
 			discord.SetLauncherIdle()
