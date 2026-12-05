@@ -105,7 +105,7 @@ grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
 | 文件 | 说明 |
 | --- | --- |
 | `LeviLauncher.exe` | 启动器主程序，单文件，直接运行 |
-| `LeviLauncherUnlocked-v1.1.0-source.zip` | 完整源码包，供自行编译或审计 |
+| `LeviLauncherUnlocked-vx.x.x-source.zip` | 完整源码包，供自行编译或审计 |
 
 ### 2. 安装运行库（重要）
 
