@@ -114,22 +114,6 @@ func gameProcessIDs(versionDir string) map[uint32]struct{} {
 	return pids
 }
 
-// TerminateGameProcesses ends every Minecraft process running from versionDir.
-//
-// MOD: used to clear a process left behind by a startup that hung without ever
-// creating a window, so the next launch starts clean instead of being refused
-// as "already running". Only the given instance directory is touched.
-func TerminateGameProcesses(versionDir string) {
-	for pid := range gameProcessIDs(versionDir) {
-		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid)
-		if err != nil {
-			continue
-		}
-		_ = windows.TerminateProcess(h, 1)
-		_ = windows.CloseHandle(h)
-	}
-}
-
 func isProcessAlive(pid uint32) bool {
 	if pid == 0 {
 		return false
@@ -183,27 +167,16 @@ func waitForGameWindow(ctx context.Context, versionDir string, timeout time.Dura
 	defer ticker.Stop()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
-	// MOD: a momentary failure to read the process list must not be reported as
-	// "the game never showed a window". While the game loads native hooks and
-	// compiles shaders, QueryFullProcessImageName can fail for a moment, which
-	// used to end the wait immediately. Tolerate a short unreadable interval.
-	var emptyStreak int
-	const maxEmptyStreak = 40 // 40 * 250ms = 10s
 	for {
 		if ctx.Err() != nil {
 			return false, false, true
 		}
 		pids := gameProcessIDs(versionDir)
 		if len(pids) == 0 {
-			emptyStreak++
-			if emptyStreak >= maxEmptyStreak {
-				return false, false, false
-			}
-		} else {
-			emptyStreak = 0
-			if isGameWindowVisible(pids) {
-				return true, true, false
-			}
+			return false, false, false
+		}
+		if isGameWindowVisible(pids) {
+			return true, true, false
 		}
 		select {
 		case <-ctx.Done():
@@ -226,12 +199,9 @@ func MonitorGameProcess(ctx context.Context, versionDir string, launchPID int) {
 
 // Default limits of the game monitor: how long it waits for the game
 // process, and then for its window.
-// MOD: the window limit is raised from 60s to 180s. With native hooks and
-// shader packs the first launch can take well over a minute before the game
-// window appears, and reporting "never showed a window" at 60s was wrong.
 const (
 	defaultProcessTimeout = 120 * time.Second
-	defaultWindowTimeout  = 180 * time.Second
+	defaultWindowTimeout  = 60 * time.Second
 )
 
 type monitorTimeoutsKey struct{}
@@ -313,11 +283,6 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 		if launchBehaviorApplied && !userHidLauncher.Load() {
 			RestoreLauncherWindow()
 		}
-		// MOD: the game never showed a window. If its process is still alive it
-		// is stuck during startup, which happens when a native preload module
-		// deadlocks with LeviLamina. Terminate it here so the next launch
-		// attempt is not rejected with "ERR_GAME_ALREADY_RUNNING".
-		TerminateGameProcesses(versionDir)
 		sink.Emit(EventMcLaunchFailed, "ERR_LAUNCH_GAME: the game process is running but never showed a window")
 		if gui {
 			discord.SetLauncherIdle()

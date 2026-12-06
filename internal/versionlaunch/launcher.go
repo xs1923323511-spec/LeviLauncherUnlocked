@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 	"unsafe"
 
 	"github.com/liteldev/LeviLauncher/internal/apppath"
@@ -192,16 +191,7 @@ func (l *Launcher) Launch(ctx context.Context, name string, checkRunning bool) s
 
 	if checkRunning {
 		if isProcessRunningAtPath(toRun) {
-			// MOD: a process without a visible window is a startup that hung
-			// before showing its window (a native preload module can deadlock
-			// with the mod loader). Clear it and start fresh rather than
-			// refusing the launch; a game that does show a window is left alone.
-			if !launch.GameWindowVisible(launch.GameProcessIDs(dir)) {
-				launch.TerminateGameProcesses(dir)
-				time.Sleep(1200 * time.Millisecond)
-			} else {
-				return "ERR_GAME_ALREADY_RUNNING"
-			}
+			return "ERR_GAME_ALREADY_RUNNING"
 		}
 	}
 	cmd := exec.Command(toRun, args...)

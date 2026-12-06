@@ -54,7 +54,7 @@ var embeddedMCPatcher []byte
 const (
 	mcpatcherModName   = "MCPatcher"
 	mcpatcherEntryName = "mcpatcher_core.dll"
-	mcpatcherManifest  = "{\n  \"name\": \"MCPatcher\",\n  \"entry\": \"mcpatcher_core.dll\",\n  \"type\": \"preload-native\"\n}\n"
+	mcpatcherManifest  = "{\n  \"name\": \"MCPatcher\",\n  \"entry\": \"mcpatcher_core.dll\",\n  \"type\": \"native\"\n}\n"
 )
 
 type MigrateProgress struct {
@@ -122,12 +122,7 @@ func EnsureForVersion(ctx context.Context, versionDir string) error {
 }
 
 // ensureMCPatcher writes the bundled MCPatcher core DLL and its manifest into
-// <versionDir>/mods/MCPatcher when they are missing or stale.
-//
-// The files are only rewritten when their bytes differ. Rewriting them on every
-// launch was tried and reverted: replacing the DLL immediately before starting
-// the game made it exit silently during startup, because the freshly renamed
-// file could not be loaded in time.
+// <versionDir>/mods/MCPatcher. It is idempotent and rewrites stale files.
 func ensureMCPatcher(ctx context.Context, versionDir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
