@@ -54,7 +54,7 @@ var embeddedMCPatcher []byte
 const (
 	mcpatcherModName   = "MCPatcher"
 	mcpatcherEntryName = "mcpatcher_core.dll"
-	mcpatcherManifest  = "{\n  \"name\": \"MCPatcher\",\n  \"entry\": \"mcpatcher_core.dll\",\n  \"type\": \"native\"\n}\n"
+	mcpatcherManifest  = "{\n  \"name\": \"MCPatcher\",\n  \"entry\": \"mcpatcher_core.dll\",\n  \"type\": \"preload-native\"\n}\n"
 )
 
 type MigrateProgress struct {
