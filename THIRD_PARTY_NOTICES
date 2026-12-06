@@ -1,4 +1,4 @@
-﻿LeviLauncherUnlocked third-party notices
+LeviLauncherUnlocked third-party notices
 
 This derivative project is based on LeviLauncher v1.1.0 and is distributed
 under GPL-3.0-only. The full text is in COPYING.
@@ -8,19 +8,30 @@ components listed below are distributed with the launcher under the terms
 stated for each of them.
 
 
-== Bundled third-party binary: MCPatcher ==
+== Bundled third-party component: MCPatcher-next ==
 
-internal/leviloader/mcpatcher_core.dll, the per-instance copy deployed to
-<instance>/mods/MCPatcher/mcpatcher_core.dll, and the associated manifest come
-from superturtlee/MCPatcher release 4.1:
-  https://github.com/superturtlee/MCPatcher/releases/tag/4.1
-  SHA256: E37CC6F5E4FCFB3996CD696D298EB15A92B36706730A0F969F9856E888FA8434
+internal/leviloader/mcpatcher_core.dll, and the per-instance copy deployed to
+<instance>/mods/MCPatcher/mcpatcher_core.dll, are built from the sources of
+superturtlee/MCPatcher-next (master branch):
+  https://github.com/superturtlee/MCPatcher-next
 
-The MCPatcher repository contains no LICENSE file, and its README states that
-since 4.0 the core implementation is closed-source. The binary is included as
-an unmodified third-party binary component; all rights remain with its author.
-This project does not claim the MCPatcher binary as GPL-3.0-only code, and
-keeps this source-and-rights notice with any distribution that includes it.
+The upstream project ships no release binaries, so this project compiles the
+DLL from its source. The following changes were made to that source before
+building (see README for the exact steps):
+
+  - linked against the static C runtime (/MT) so the game process is not
+    required to provide MSVCP140 / VCRUNTIME140
+  - APISet no longer uses std::string or std::mutex; fixed buffers and a
+    Win32 CRITICAL_SECTION are used instead, and initXStoreAPISet no longer
+    allocates with new[]
+  - DllMain no longer calls exit() or MessageBoxA(), and the hook setup runs
+    on a worker thread rather than under the loader lock
+  - GetModuleHandleEx(PIN) keeps the module resident for the process lifetime
+
+The repository supplies no LICENSE file for this code. It is included as a
+third-party component; all rights remain with its author. This project does
+not claim the MCPatcher-next code as GPL-3.0-only, and keeps this notice with
+any distribution that includes the built DLL.
 
 
 == Copyleft components ==

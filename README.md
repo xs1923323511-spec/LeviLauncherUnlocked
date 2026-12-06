@@ -187,7 +187,25 @@ LeviLauncher.exe install <版本>       # 安装版本
 
 1. 确认实例是通过本启动器安装的
 2. 进入实例目录，检查 `<实例>\mods\MCPatcher\` 是否存在 `mcpatcher_core.dll` 与 `manifest.json`
-3. 如果目录缺失，重启一次启动器（启动前会自动重新部署）
+3. 确认 `manifest.json` 里的 `"type"` 是 `preload-native`
+4. 如果目录缺失，重启一次启动器（启动前会自动重新部署）
+
+### Q：退出游戏后马上再点启动，界面卡在「正在启动」
+
+这是已知问题。此时启动器界面的按钮会失效，**关闭启动器重新打开**即可恢复。
+
+规避方法：退出游戏后等待十几秒再点启动。
+
+### Q：同时装了 LeviLamina 和本启动器，mod 该怎么放
+
+两者各管一部分，互不冲突：
+
+| mod 的 `manifest.json` 中 `type` | 由谁加载 |
+| --- | --- |
+| `preload-native` | `LeviLauncher.dll`（启动器注入的加载器） |
+| `native` | LeviLamina |
+
+`MCPatcher` 必须以 `preload-native` 部署。若手动把它改成 `native` 并交给 LeviLamina 加载，DLL 会在初始化完成后被卸载，授权解锁随之失效。
 
 ### Q：模组列表里看不到 MCPatcher
 
@@ -273,6 +291,41 @@ LeviLauncherUnlocked/
 
 `frontend/dist`、`frontend/bindings`、`bin/` 都是生成物，不在仓库中。
 
+### 重新编译 mcpatcher_core.dll
+
+仓库里的 `internal/leviloader/mcpatcher_core.dll` 已经是编译好的成品，直接 `go build` 即可。只有需要修改它的行为时才要重新编译，步骤如下。
+
+先取源码（`Hijack` 是工程目录名）：
+
+```bash
+git clone --depth 1 https://github.com/superturtlee/MCPatcher-next.git
+```
+
+需要一个能编译 C++ 的环境，安装 MSVC 编译器和 Windows SDK 即可，不必装完整的 Visual Studio：
+
+```powershell
+vs_buildtools.exe --quiet --wait --norestart `
+  --installPath "E:\DevTools\VSBuildTools" `
+  --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+  --add Microsoft.VisualStudio.Component.Windows11SDK.22621 `
+  --includeRecommended=false
+```
+
+编译前把 `Hijack\Hijack.vcxproj` 里 `Release|x64` 的 `ClCompile` 加上静态运行时（否则会依赖 `VCRUNTIME140.dll`，游戏里加载不起来）：
+
+```xml
+<RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+```
+
+然后编译：
+
+```bat
+call "E:\DevTools\VSBuildTools\VC\Auxiliary\Build\vcvars64.bat"
+msbuild Hijack.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64
+```
+
+产物是 `x64\Release\Hijack.dll`，复制到 `internal/leviloader/mcpatcher_core.dll` 覆盖即可。编译出的 DLL 只依赖 `xgameruntime.dll` 与 `KERNEL32.dll`，可用 `dumpbin /dependents` 确认。
+
 ### 发布新版本
 
 1. 同步上游源码，重新应用二改补丁
@@ -324,11 +377,19 @@ LeviLauncherUnlocked/
 
 | 项目 | 说明 |
 | --- | --- |
-| [superturtlee/MCPatcher](https://github.com/superturtlee/MCPatcher) | 游戏内授权解除的核心模块来源 |
+| [superturtlee/MCPatcher-next](https://github.com/superturtlee/MCPatcher-next) | 游戏内授权解除模块的源码来源 |
 
-`mcpatcher_core.dll` 来自该项目发行版。根据其作者 README，4.0 之后的核心为闭源实现，仓库未提供 LICENSE 文件，因此它作为**单独分发的第三方二进制组件**随本项目附带，著作权归原作者所有。
+`internal/leviloader/mcpatcher_core.dll` 由 [MCPatcher-next](https://github.com/superturtlee/MCPatcher-next) 的源码（master 分支）编译而来，并非直接使用上游发布版。
 
-本项目未包含也未分发 MCPatcher 的源码，仅按其 README 中描述的方式作为 `preload-native` 模块引用该二进制文件。若权利人有任何异议，请通过 issue 联系，会及时处理。
+原作者在旧仓库中说明 4.0 之后的核心转为闭源，而 MCPatcher-next 重新以源码形式提供，因此这里取源码自行编译。该 DLL 作为 `preload-native` 模块部署到实例的 `mods/MCPatcher/`，由 `LeviLauncher.dll` 在游戏启动时加载。
+
+针对当前游戏版本做了以下调整（相对原仓库代码）：
+
+- 改为静态链接 C 运行时（`/MT`），不再向游戏进程引入 `MSVCP140` / `VCRUNTIME140`，避免与游戏自带的运行时冲突
+- 移除 `APISet` 中的 `std::string` 与 `std::mutex`，改用定长缓冲与 `CRITICAL_SECTION`；`initXStoreAPISet` 不再使用 `new[]`
+- `DllMain` 中不再调用 `exit()` 与 `MessageBoxA()`：前者会在持有加载器锁时终止宿主进程，会导致游戏无日志退出
+- hook 初始化移到工作线程执行，不在 `DllMain` 里分配内存
+- 用 `GetModuleHandleEx(PIN)` 固定模块，防止被加载器卸载后钩子指向已释放内存
 
 MCPatcher 项目自述其上游为 MCUnlock++，一并致谢。
 
