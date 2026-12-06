@@ -1,4 +1,4 @@
-import { openDirectory, showDirectoryOpenError } from "@/utils/explorer";
+﻿import { openDirectory, showDirectoryOpenError } from "@/utils/explorer";
 import { useOverlayState } from "@heroui/react";
 import React, { useEffect } from "react";
 
@@ -123,6 +123,8 @@ export const useLauncher = (args: any) => {
   const [tipIndex, setTipIndex] = React.useState<number>(0);
   const tipTimerRef = React.useRef<number | null>(null);
   const launchRequestActiveRef = React.useRef<boolean>(false);
+  // MOD: watchdog timer that releases a launch that never reported back.
+  const launchWatchdogRef = React.useRef<number | null>(null);
   const [launchPending, setLaunchPending] = React.useState(false);
   const [registrationPendingAction, setRegistrationPendingAction] = React.useState<"register" | "unregister" | null>(null);
   const registrationRequestActiveRef = React.useRef(false);
@@ -281,6 +283,17 @@ export const useLauncher = (args: any) => {
       saveCurrentVersionName(name);
       launchRequestActiveRef.current = true;
       setLaunchPending(true);
+      // MOD: watchdog. If neither the promise nor a launch event clears the
+      // flags (a stale monitor event can race with this call, and quitting the
+      // game with Alt+F4 then launching again is the case that hits it), the
+      // button would stay disabled forever. Release the flags after a while.
+      if (launchWatchdogRef.current) clearTimeout(launchWatchdogRef.current);
+      launchWatchdogRef.current = window.setTimeout(() => {
+        if (!launchRequestActiveRef.current) return;
+        launchRequestActiveRef.current = false;
+        setLaunchPending(false);
+        mcLaunchLoadingDisclosure.close();
+      }, 120000);
       const launch = versionService?.LaunchVersionByName;
       if (typeof launch === "function") {
         launch(name)
@@ -308,6 +321,10 @@ export const useLauncher = (args: any) => {
             setLaunchErrorCode("ERR_LAUNCH_GAME");
             launchFailedDisclosure.open();
           }).finally(() => {
+            if (launchWatchdogRef.current) {
+              clearTimeout(launchWatchdogRef.current);
+              launchWatchdogRef.current = null;
+            }
             setLaunchPending(false);
           });
       } else {
@@ -975,10 +992,15 @@ export const useLauncher = (args: any) => {
 
     const unlistenMcDone = Events.On("mc.launch.done", () => {
       launchRequestActiveRef.current = false;
+      // MOD: clear the pending flag here as well. It used to be reset only in
+      // the promise's finally(), so a stale monitor event racing with a new
+      // launch could leave the button disabled and the "starting" overlay up.
+      setLaunchPending(false);
       mcLaunchLoadingDisclosure.close();
     });
     const unlistenMcFailed = Events.On("mc.launch.failed", (data) => {
       launchRequestActiveRef.current = false;
+      setLaunchPending(false);
       mcLaunchLoadingDisclosure.close();
       const payload: any = (data as any)?.data ?? data;
       const first = Array.isArray(payload) ? payload[0] : payload;
