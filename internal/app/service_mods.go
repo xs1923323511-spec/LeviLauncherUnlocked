@@ -1,11 +1,13 @@
-package app
+﻿package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/liteldev/LeviLauncher/internal/explorer"
+	"github.com/liteldev/LeviLauncher/internal/mcservice"
 	"github.com/liteldev/LeviLauncher/internal/mods"
 	"github.com/liteldev/LeviLauncher/internal/types"
 )
@@ -17,8 +19,9 @@ func NewModsService(_ *Minecraft) *ModsService {
 }
 
 func (s *ModsService) GetMods(name string) []types.ModInfo {
-	// MOD: hide the bundled MCPatcher helper from the visible mod list.
-	// It stays on disk (and in mods.GetMods) so native loading still sees it.
+	// MOD: hide the licence module the launcher deploys itself. It stays on disk
+	// (mods.GetMods still returns it) so the preload scanner keeps loading it;
+	// it is only kept out of the visible list.
 	all := mods.GetMods(name)
 	visible := make([]types.ModInfo, 0, len(all))
 	for _, mod := range all {
@@ -38,6 +41,11 @@ func (s *ModsService) ImportModZip(name string, data []byte, overwrite bool) str
 func (s *ModsService) ImportModZipPath(name string, path string, overwrite bool) string {
 	if strings.TrimSpace(path) == "" {
 		return "ERR_OPEN_ZIP"
+	}
+	// A ZIP archive with a package file at its root is a package, which the
+	// package manager installs with what it needs.
+	if mcservice.ZipIsPackage(path) {
+		return mcservice.InstallLocalPackage(context.Background(), name, path)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -62,7 +70,7 @@ func (s *ModsService) ImportModDllPath(name string, path string, modName string,
 }
 
 func (s *ModsService) DeleteMod(name string, modName string) string {
-	return mods.DeleteMod(name, modName)
+	return mcservice.DeleteMod(context.Background(), name, modName)
 }
 
 func (s *ModsService) DisableMod(name string, modName string) string {

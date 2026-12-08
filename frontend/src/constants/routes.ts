@@ -8,9 +8,10 @@ export const ROUTES = {
   mods: "/mods",
   curseForge: "/curseforge",
   curseForgeMod: "/curseforge/mod/:id",
-  lip: "/lip",
-  lipPackage: "/lip/package/:id",
+  modCatalog: "/mods-catalog",
+  modPackage: "/mods-catalog/package/:id",
   content: "/content",
+  contentPackages: "/content/packages",
   contentWorlds: "/content/worlds",
   contentWorldEditor: "/content/worlds/worldEdit",
   contentResourcePacks: "/content/resourcePacks",
@@ -18,6 +19,7 @@ export const ROUTES = {
   contentSkinPacks: "/content/skinPacks",
   contentScreenshots: "/content/screenshots",
   contentServers: "/content/servers",
+  contentItem: "/content/item",
   settings: "/settings",
   about: "/about",
   updating: "/updating",
@@ -27,10 +29,50 @@ export const ROUTES = {
 export const routeTo = {
   curseForgeMod: (id: string | number): string =>
     ROUTES.curseForgeMod.replace(":id", encodeURIComponent(String(id))),
-  lipPackage: (id: string): string =>
-    ROUTES.lipPackage.replace(":id", encodeURIComponent(String(id))),
+  modPackage: (id: string): string =>
+    ROUTES.modPackage.replace(":id", encodeURIComponent(String(id))),
+  /**
+   * The package page opened by a levilauncher:// link: `link=1` makes the
+   * page open its install dialog for `version` (the latest when empty) of
+   * `variant` (the preferred one when empty), for the user to confirm.
+   */
+  modPackageFromLink: (link: {
+    modulePath: string;
+    version?: string;
+    variant?: string;
+  }): string => {
+    const id = link.variant
+      ? `${link.modulePath}#${link.variant}`
+      : link.modulePath;
+    const params = new URLSearchParams({ link: "1" });
+    if (link.version) params.set("version", link.version);
+    return `${ROUTES.modPackage.replace(":id", encodeURIComponent(id))}?${params}`;
+  },
   contentWorldEditor: (path: string): string =>
     `${ROUTES.contentWorldEditor}?path=${encodeURIComponent(path)}`,
+  /** The page of a pack, world or mod of the current instance (its path, or mod folder). */
+  contentItem: (kind: string, path: string): string =>
+    `${ROUTES.contentItem}?${new URLSearchParams({ kind, path })}`,
+  /** The page of an installed package no market has. */
+  contentPackage: (identifier: string): string =>
+    `${ROUTES.contentItem}?${new URLSearchParams({ package: identifier })}`,
+  /** The details page of a resource (ResourceItem.detail). */
+  resourceDetail: (
+    detail:
+      | { type: "catalog" | "curseforge" | "package"; id: string }
+      | { type: "local"; kind: string; path: string },
+  ): string => {
+    switch (detail.type) {
+      case "catalog":
+        return routeTo.modPackage(detail.id);
+      case "curseforge":
+        return routeTo.curseForgeMod(detail.id);
+      case "package":
+        return routeTo.contentPackage(detail.id);
+      default:
+        return routeTo.contentItem(detail.kind, detail.path);
+    }
+  },
 } as const;
 
 export const isRouteActive = (pathname: string, route: string): boolean => {

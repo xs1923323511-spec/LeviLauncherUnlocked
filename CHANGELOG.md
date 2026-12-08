@@ -4,6 +4,126 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0-beta.6] - 2026-12-08
+
+### Added
+
+- A **Configure** button in a mod's details edits its configuration files as lip does: the `.json` and `.toml` files below the mod's `config/` folder and its `config.json` and `config.toml`. The editor is a tree (objects, arrays, text, numbers, booleans); a JSON file may hold comments and trailing commas; saving a TOML file keeps its comments and changes only the values that changed. A JSON Schema, from `$schema` in a JSON file, a `#:schema` comment or `$schema` key in a TOML file, or `<name>.schema.json` next to the file (a file of the mod folder, or an `https://` URL kept in the cache), gives each value its title and description, marks invalid values, and rejects a change that would add an error ([#115](https://github.com/LiteLDev/LeviLauncher/issues/115))
+- The CurseForge market lists Java Edition shader packs (Iris and OptiFine), which run on Bedrock with Arke, as the class **Shaders (Arke)**. A shader pack installs as the package `curseforge.com/<project id>`, extracted into `mods/arke/shaderpacks/<file name>/` and depending on Arke, so the package manager tracks, updates and uninstalls it; Arke (and the LeviLamina of the instance's game) is installed first when the instance has none, and an instance whose LeviLamina Arke cannot use asks to install Arke from its page first
+- The Marketplace's filters start with **Category**: **Mods** and **Modpacks**, as on levimc.org; a mod is a modpack when its latest version is one (it depends on `@modpack`), and modpacks are marked **Modpack** in the list. Links take `?category=mod,modpack`, and `mod search` takes `--category` and reports each mod's `category` in `--json`
+- **Share as modpack** on an instance's settings exports it as a modpack ZIP with `lip.toml` at its root, previewing what it shares (LiteLDev/LeviLauncher#311). Game files are never included. Packages installed from outside (LeviLamina, mods from the Marketplace or CurseForge) become exact-version dependencies; the configuration of their mods (the `.json` and `.toml` files below `config/`, and `config.json` and `config.toml`) is included and applied over theirs; worlds, packs and mods added by hand and files of local packages are put into the file. A pack with LeviLamina is a modpack (`@modpack`); one without works on any game version its content does
+- Importing a modpack offers a new instance with the game and LeviLamina it was made for, reusing a downloaded installer or downloading it first, then installs the modpack there; it can also go into the current instance
+- `instance export` writes an instance as a modpack (`--dry-run` lists what it shares, `--exclude` leaves items out), and `instance create --modpack <file>` sets up a new instance for a modpack and installs it
+- Assets of the types `mcmod`, `mcpack`, `mcaddon` and `mcworld` can name a file of the package itself (`src`) instead of `urls`
+
+### Changed
+
+- The LeviMC Mods page and the **Resource Market** card are now the **Marketplace** (资源市场 / 資源市場), as on levimc.org, in lip and in LeviLauncher-Android; its developer guide, the deep-link errors and the breadcrumbs of its detail pages (**Resource details**) follow, and what it lists are resources (**Search resources…**, **Resource ID**, **No resources match.**)
+- Marketplace rows (LeviMC, CurseForge and the managed resources the catalogue describes) show downloads · heat · how long ago it was updated ("3 days ago", the date as a tooltip), and detail pages the full download count and "Updated <date>"; stars are no longer shown. Counts are compact in the UI language (55.9K, 5.6万, 5.6萬), and Traditional Chinese formats numbers and dates in Taiwan usage
+- Popularity ranks a mod by the larger of how many mods have more stars and how many have more downloads, over the whole catalogue, as every client of the catalogue does; heat is the value shown for that rank. **Popularity** sorts by it then by update, **Updated** and **Newest** fall back to it, and `mod search` shows DOWNLOADS and HEAT (`--sort stars` sorts by popularity)
+- A version is a pre-release when it has a `-`, whatever the catalogue's flag says, for the default version, updates and deep links
+- The CurseForge sort options are translated
+- Traditional Chinese uses 解除安裝, 發布, 預發行, 相依 and 套件 throughout
+
+### Fixed
+
+- The **Mods** card on the home page names a mod and shows its logo as the Mods page does: as the Marketplace describes the package that installed it, else as its manifest
+- A resource in a management list (mods, packs, worlds, packages) shows one name; its own name, when the Marketplace's differs, is on its details page
+- Versions are shown as they are (`1.1.6`), without a `v` before them, on the home page, the packs pages, resource details and LeviWineBridge
+- On the Mods page, a mod's version is a chip aligned with its name, as on the Packages page
+
+## [1.2.0-beta.5] - 2026-12-05
+
+### Added
+
+- One **Import** button on the Content and Mods pages, dropping files on either page, and opening files with the launcher all take any resource: `.mcworld`, `.mcpack`, `.mcaddon`, `.mcmod`, `.zip`, `.toml`, `.dll` or a folder (from the button's **Choose folders…**). A `.zip` or folder is read as, in this order, a LeviMC package (`lip.toml` at its root), a mod (a mod `manifest.json`), a world (`level.dat`), or packs
+- Importing a `.dll` asks for its mod manifest in a form (name, version, type, author) with a live preview of the `manifest.json` it writes
+- The `import` command imports any of these into an instance, choosing what each file or folder is the same way
+- A **Packages** page, first under **Resource Management**, lists the packages installed in an instance (LeviMC mods and CurseForge add-ons, packs and worlds) with the mods, packs and worlds each installed, and uninstalls them
+
+### Changed
+
+- Menus and selects open on the side of their button with room for them (below, above, right or left, measured each time they open) and never cover the title bar; tab bars keep each label on one line and, when the tabs do not fit, lay them out on several rows in aligned columns; scroll bars are hidden everywhere while scrolling still works
+- The launcher window can be as small as 600x400, so it fits as a window on a 640x480 screen; a saved or default size larger than the screen is shrunk to fit it. On short windows the sidebar tightens, and pages whose list scrolls under a fixed header (the mod catalogue, CurseForge, downloads, instances and content lists) scroll as a whole
+- The home page's **Content Management** card is now **Resource Management** and **Content Download** is now **Resource Market**; the mod, resource management and resource market cards sit side by side and fill the page below the launch card without the page scrolling, or, on windows narrower than 768px or not taller than 560px, stack with three rows each while the page scrolls; they line up with the launch card, and the mod card shows each mod's logo (from the mod catalogue), version and author, with **Manage mods** in its title bar. The entries of **Resource Management** (worlds, behavior packs, resource packs, skin packs, all packages, servers and screenshots by default) and of **Resource Market** (LeviMC before CurseForge) can be dragged into another order (or moved with Alt and the arrow keys), which the content page and the home page share
+- Installing a file from a CurseForge page or with `curseforge install` installs it as the package `curseforge.com/<project id>` on isolated GDK instances, with the files it requires, so the package manager tracks it and can update or uninstall it; installing another file of the project replaces it. UWP and non-isolated instances, skin packs for games up to 1.26.0, worlds when no player profile can be chosen automatically, and worlds for a player named with `-p` are still downloaded and imported
+- A behavior pack and a resource pack that a CurseForge project releases together as two files install together as one package, whichever of the two is chosen
+- The package state records the worlds a package's `.mcworld` files went to (kept when the package is uninstalled)
+
+### Removed
+
+- A `tooth.json`, or a `.zip` or folder with only a `tooth.json`, is no longer imported as a LeviMC package; packages with `lip.toml` are
+
+## [1.2.0-beta.4] - 2026-12-04
+
+### Changed
+
+- Allowed trial keys [#332] [#333]
+
+## [1.2.0-beta.3] - 2026-12-04
+
+### Added
+
+- Added **Change version** under **Instance Settings → Manage** for UWP instances: an instance can be upgraded or downgraded in place to another build of its channel, keeping its worlds, packs, mods and settings instead of setting up a new instance; the whole instance can be backed up first, and a failed upgrade restores the previous build. GDK instances do not offer it, since their builds are always downloaded whole and a new instance can import the old one's data
+- A UWP upgrade can download only what changed: the new build is assembled from the instance's unchanged files plus the changed 64 KiB blocks fetched from Windows Update, verified against Microsoft's package signature and block map (for example 57 MB instead of 930 MB from 1.21.113.1 to 1.21.114.1)
+- Downloads run in a queue of at most two at a time, can be paused and resumed from the task center, and show their progress from any page in the title bar
+- LeviMC packages can be installed from a local `.zip` with `lip.toml` at its root or from a `.toml` package file on the Mods page (import or drop), and from a folder too with `mod import`; they are installed with what they need. A `.toml` file alone installs a package whose files are all downloaded
+- `curseforge.com/<project id>` names a Bedrock add-on, pack or world of CurseForge as a package: it can be a dependency of a mod and installed by id, choosing the newest file made for the instance's game, with the files it requires; a `levilauncher://install/curseforge.com/<id>` link opens its CurseForge page
+- A package can override files of the packages it depends on: the overridden files are kept under `.lip/overrides` and restored when the overriding package is uninstalled
+- The mod catalogue can be sorted by popularity, as levimc.org/mods does (`mod search --sort popularity`)
+
+### Changed
+
+- Resolving mods sends fewer requests and runs them side by side: git commands go straight to the server, git objects read once are kept while the launcher runs, an uninstall reads only version tags, and the next candidates are read ahead
+- The GitHub proxy takes the whole GitHub URL (`<proxy>/https://github.com/...`) for every GitHub download, as levimc.org documents; package downloads are cached in the launcher's own cache folder (`Cache/Packages`), and the launcher no longer reads another tool's `config.toml`
+- Package error codes are named `ERR_PKG_*` (`ERR_LEVILAMINA_INSTALL_FAILED` for LeviLamina); `config.json` stores `github_proxy` and backups store `packages`, while the earlier keys are still read
+
+### Fixed
+
+- The Mods page's guide to publishing a mod opens LeviMC's tutorial (`levimc.org/tutorials/develop/publish-a-package/`) directly; the lip page it pointed to only redirects there
+- Mods installed as LeviMC packages are linked to their package by the mod folders the package manager records, so a package whose catalogue name differs from its mods' manifest names (for example TACZ Bedrock, which installs the `tacz` folder) is no longer shown as a normal mod, and its update and uninstall actions work
+- Mods can be installed into an instance at the root of a drive
+- UWP packages are now installed with their real file names: percent-encoded part names such as `accessibility%400.5x.icon-….png` or `reducer_wood_block_and%20stripped_all.json` are written as `accessibility@0.5x.icon-….png` and `reducer_wood_block_and stripped_all.json`, the names the game opens; instances installed before keep the old names until they are upgraded or reinstalled
+- On macOS, the Wine shim dispatches internal Xbox SDK HTTP callbacks so the in-game social views can load. A compatible LeviWineBridge updates the online presence payload and its signature together.
+- On macOS, the profile overview now loads instead of spinning. Achievement queries are title-scoped by the account's token, so the game's Windows title ID returns nothing for an Android-title token; the shim publishes the token's title and LeviWineBridge retargets those queries, which also restores the achievements list and gamerscore
+
+## [1.2.0-beta.2] - 2026-11-27
+
+### Added
+
+- On macOS, Wine settings can limit the frame rate, force VSync on or off, upscale with MetalFX from 1.33× to 4×, render at Retina resolution, show the Metal performance HUD, and choose the graphics backend (D3DMetal, Mullion or VKD3D-Proton) and the D3DMetal version (#302)
+
+### Changed
+
+- On macOS, the launcher installs MetalSharp Wine instead of Sikarugir, and needs macOS 15 or later. An existing Sikarugir setup keeps working: "Upgrade to MetalSharp Wine" creates a separate Wine prefix, and the old runtime can be removed afterwards to free space without affecting worlds or mods (#302)
+- On macOS, the Wine installation can run in the background, and the game shows its own name in the menu bar (#302)
+
+### Fixed
+
+- On macOS, content folders are no longer created with a backslash in their name, such as `Instances\<name>` (#301)
+- On macOS, a package install script that exits successfully no longer fails with `WaitDelay expired before I/O complete` (#300)
+
+## [1.2.0-beta.1] - 2026-11-26
+
+### Added
+
+- macOS support (Apple silicon), released as `LeviLauncher-macos-arm64-installer.dmg`: the launcher window, Microsoft sign-in, Store licenses, GDK unpacking and the package manager run natively, while the Windows GDK game, its mods and package install scripts run through Wine. Wine is set up on the first install or in Settings, the GDK compatibility components are deployed on the first launch, and Xbox sign-in goes through the web page (#280)
+- On macOS, LeviWineBridge is offered together with LeviLamina on the install page, and Instance Settings → Loader has a row under LeviLamina to install, enable or update it (#295)
+- On macOS, the command-line mode works, the launcher updates itself from the release DMG, the top bar leaves room for the window buttons, and UWP download options are hidden (#296)
+- Error dialogs, the package task console and the download manager explain the likely causes of a failure and the steps to fix it, with a link to the matching question of the LeviMC FAQ. A "Run diagnostics" button checks the runtimes, Windows settings, disk, account and network, and lists the problems found with buttons to fix them (#281)
+- `levilauncher://install/<mod id>[?version=<version>][&variant=<variant>]` links, such as `levilauncher://install/github.com/LiteLDev/Arke?version=0.1.6`, open the mod on the LeviMC Mods page with that version and variant ready to install, in the running launcher or a new one. Nothing is installed until you pick the instance, from those whose game version the mod supports, and confirm; a link to a mod that is not in the catalogue, a version that is not a SemVer version (no branches, tags, URLs or paths) or any other action is refused. Setup and the MSIX package register the scheme on Windows, and the app bundle on macOS (#289)
+
+### Changed
+
+- A GDK install that fails while unpacking shows the underlying cause after the reason
+
+### Fixed
+
+- When Xbox Live cannot be reached, the download page, the account menu and diagnostics say so instead of asking a signed-in user to sign in again; the avatar shows a warning with "Run diagnostics", "Retry" and "Sign in" (#282)
+- The download page shows a failure with a hint, instead of an empty list, when no source of the version list can be reached (#282)
+- A proxy set with `HTTP_PROXY` or `HTTPS_PROXY` is no longer described as the Windows proxy, and the failures an unreachable proxy causes are listed under it instead of as separate problems (#282)
+- A running game is recognised when its folder path has 8.3 short names (such as `C:\Users\JOHNSM~1`), so the launcher no longer starts a second copy or misses the game's window (#294)
+
 ## [1.1.0] - 2026-11-12
 
 ### Added
@@ -440,8 +560,17 @@ All notable changes to this project will be documented in this file.
 - Removed hover haze on option rows.
 - Unified content management page control styles.
 
-[Unreleased]: https://github.com/LiteLDev/LeviLauncher/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/LiteLDev/LeviLauncher/compare/v1.0.7...v1.1.0
+[#332]: https://github.com/LiteLDev/LeviLauncher/issues/332
+[#333]: https://github.com/LiteLDev/LeviLauncher/issues/333
+
+[Unreleased]: https://github.com/LiteLDev/LeviLauncher/compare/v1.2.0-beta.6...HEAD
+[1.2.0-beta.6]: https://github.com/LiteLDev/LeviLauncher/compare/v1.2.0-beta.5...v1.2.0-beta.6
+[1.2.0-beta.5]: https://github.com/LiteLDev/LeviLauncher/compare/v1.2.0-beta.4...v1.2.0-beta.5
+[1.2.0-beta.4]: https://github.com/LiteLDev/LeviLauncher/compare/v1.2.0-beta.3...v1.2.0-beta.4
+[1.2.0-beta.3]: https://github.com/LiteLDev/LeviLauncher/compare/v1.2.0-beta.2...v1.2.0-beta.3
+[1.2.0-beta.2]: https://github.com/LiteLDev/LeviLauncher/compare/v1.2.0-beta.1...v1.2.0-beta.2
+[1.2.0-beta.1]: https://github.com/LiteLDev/LeviLauncher/compare/v1.1.0...v1.2.0-beta.1
+[1.1.0]: https://github.com/LiteLDev/LeviLauncher/compare/v1.1.0-beta.7...v1.1.0
 [1.1.0-beta.7]: https://github.com/LiteLDev/LeviLauncher/compare/v1.1.0-beta.6...v1.1.0-beta.7
 [1.1.0-beta.6]: https://github.com/LiteLDev/LeviLauncher/compare/v1.1.0-beta.5...v1.1.0-beta.6
 [1.1.0-beta.5]: https://github.com/LiteLDev/LeviLauncher/compare/v1.1.0-beta.4...v1.1.0-beta.5

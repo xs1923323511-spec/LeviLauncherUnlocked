@@ -1,3 +1,4 @@
+import { OpenedContentFiles } from "@/hooks/useOpenedContentFiles";
 import { Spinner, ToastProvider } from "@heroui/react";
 
 import "./polyfills/wails";
@@ -5,6 +6,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import React, { useEffect, useState, Suspense, lazy } from "react";
 
 import { GlobalNavbar } from "@/components/GlobalNavbar";
+import { GameSignInNotice } from "@/components/GameSignInNotice";
 import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
 import { NavigationFrame } from "@/components/NavigationFrame";
@@ -20,8 +22,10 @@ import { KeybindingProvider, useKeybinding } from "@/utils/KeybindingContext";
 import { NavigationHistoryProvider } from "@/utils/NavigationHistoryContext";
 import { useThemeManager } from "@/utils/useThemeManager";
 import { DownloadsProvider } from "@/utils/DownloadsContext";
-import { LipTaskConsoleProvider } from "@/utils/LipTaskConsoleContext";
+import { PackageTaskConsoleProvider } from "@/utils/PackageTaskConsoleContext";
+import { DiagnosticsProvider } from "@/utils/DiagnosticsContext";
 import { CurrentVersionProvider } from "@/utils/CurrentVersionContext";
+import { CurrentResourcePackagesProvider } from "@/utils/resourcePackages";
 import { ModIntelligenceProvider } from "@/utils/ModIntelligenceContext";
 import { useLayoutMode } from "@/hooks/useLayoutMode";
 import { useAnimations } from "@/hooks/useAnimations";
@@ -33,7 +37,9 @@ import { useDocumentAppearance } from "@/hooks/useDocumentAppearance";
 import { useThemeColors } from "@/hooks/useThemeColors";
 import { useAppNavigation } from "@/hooks/useAppNavigation";
 import { useAppModals } from "@/hooks/useAppModals";
+import { useDeepLinks } from "@/hooks/useDeepLinks";
 import { ROUTES } from "@/constants/routes";
+import { OverlayBoundary } from "@/components/OverlayBoundary";
 import { markStartupVisualReady } from "@/utils/startupState";
 
 // Lazy load pages
@@ -60,6 +66,8 @@ const InstanceSettingsPage = lazy(() => import("@/pages/InstanceSettingsPage"));
 const ModsPage = lazy(() => import("@/pages/ModsPage"));
 const UpdatingPage = lazy(() => import("@/pages/UpdatingPage"));
 const ContentPage = lazy(() => import("@/pages/ContentPage"));
+const PackagesPage = lazy(() => import("@/pages/PackagesPage"));
+const ResourceItemPage = lazy(() => import("@/pages/ResourceItemPage"));
 const WorldsListPage = lazy(() => import("@/pages/WorldsListPage"));
 const WorldLevelDatEditorPage = lazy(
   () => import("@/pages/WorldLevelDatEditorPage"),
@@ -73,8 +81,8 @@ const AboutPage = lazy(() => import("@/pages/AboutPage"));
 const OnboardingPage = lazy(() => import("@/pages/OnboardingPage"));
 const CurseForgePage = lazy(() => import("@/pages/CurseForgePage"));
 const CurseForgeModPage = lazy(() => import("@/pages/CurseForgeModPage"));
-const LIPPage = lazy(() => import("@/pages/LIPPage"));
-const LIPPackagePage = lazy(() => import("@/pages/LIPPackagePage"));
+const ModCatalogPage = lazy(() => import("@/pages/ModCatalogPage"));
+const ModPackagePage = lazy(() => import("@/pages/ModPackagePage"));
 const ServersPage = lazy(() => import("@/pages/ServersPage"));
 const UpdateModal = lazy(() =>
   import("@/components/UpdateModal").then((module) => ({
@@ -259,19 +267,28 @@ function App() {
   }, []);
 
   const effectiveNavLocked = navLocked || isUpdatingMode || isOnboardingMode;
+  // levilauncher:// links wait while navigation is locked or a first-run
+  // modal (terms, analytics) still needs an answer.
+  useDeepLinks(
+    effectiveNavLocked || termsOpen || analyticsPromptOpen,
+    tryNavigate,
+  );
 
   return (
     <BackgroundContext.Provider value={background}>
     <KeybindingProvider>
       <CurrentVersionProvider>
         <ModIntelligenceProvider>
+        <CurrentResourcePackagesProvider>
           <GlobalShortcuts tryNavigate={tryNavigate} />
+          <OpenedContentFiles blocked={effectiveNavLocked || termsOpen || analyticsPromptOpen} />
           <VersionStatusProvider>
             <DownloadsProvider>
               <LeviLaminaProvider>
                 <CurseForgeProvider>
                   <NavigationHistoryProvider>
-                    <LipTaskConsoleProvider>
+                    <DiagnosticsProvider>
+                    <PackageTaskConsoleProvider>
                       <ToastProvider
                         placement="top"
                         className="wails-no-drag z-[120] top-20"
@@ -313,6 +330,7 @@ function App() {
                             />
                           </>
                         )}
+                        <OverlayBoundary />
 
                         <main
                           id="main-content"
@@ -376,10 +394,10 @@ function App() {
                                 path={ROUTES.curseForgeMod}
                                 element={<CurseForgeModPage />}
                               />
-                              <Route path={ROUTES.lip} element={<LIPPage />} />
+                              <Route path={ROUTES.modCatalog} element={<ModCatalogPage />} />
                               <Route
-                                path={ROUTES.lipPackage}
-                                element={<LIPPackagePage />}
+                                path={ROUTES.modPackage}
+                                element={<ModPackagePage />}
                               />
                               <Route
                                 path={ROUTES.updating}
@@ -394,12 +412,20 @@ function App() {
                                 element={<ContentPage />}
                               />
                               <Route
+                                path={ROUTES.contentPackages}
+                                element={<PackagesPage />}
+                              />
+                              <Route
                                 path={ROUTES.contentWorlds}
                                 element={<WorldsListPage />}
                               />
                               <Route
                                 path={ROUTES.contentWorldEditor}
                                 element={<WorldLevelDatEditorPage />}
+                              />
+                              <Route
+                                path={ROUTES.contentItem}
+                                element={<ResourceItemPage />}
                               />
                               <Route
                                 path={ROUTES.contentResourcePacks}
@@ -436,6 +462,7 @@ function App() {
                           </Suspense>
                         </main>
 
+                        <GameSignInNotice />
                         <TermsModal
                           isOpen={
                             termsOpen && !isOnboardingMode && !isUpdatingMode
@@ -509,12 +536,14 @@ function App() {
                           </Suspense>
                         ) : null}
                       </div>
-                    </LipTaskConsoleProvider>
+                    </PackageTaskConsoleProvider>
+                    </DiagnosticsProvider>
                   </NavigationHistoryProvider>
                 </CurseForgeProvider>
               </LeviLaminaProvider>
             </DownloadsProvider>
           </VersionStatusProvider>
+        </CurrentResourcePackagesProvider>
         </ModIntelligenceProvider>
       </CurrentVersionProvider>
     </KeybindingProvider>

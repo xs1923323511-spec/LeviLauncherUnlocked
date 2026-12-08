@@ -1,12 +1,10 @@
 package utils
 
 import (
-	"os"
 	"runtime"
 	"strings"
 
 	"github.com/liteldev/LeviLauncher/internal/config"
-	winreg "golang.org/x/sys/windows/registry"
 )
 
 // IsMirrorEnabled reports whether mirrors should be used. A value saved from
@@ -25,33 +23,26 @@ func detectsChinaUser() bool {
 	if runtime.GOOS == "windows" {
 		return isWindowsTimeZoneChina() && isWindowsLocaleZhCN()
 	}
+	return isUnixChinaTimeZone() || isUnixChinaLocale()
+}
 
-	isTz := false
-	isLang := false
-	if b, err := os.ReadFile("/etc/timezone"); err == nil {
-		s := strings.ToLower(strings.TrimSpace(string(b)))
-		if s == "asia/shanghai" || s == "asia/urumqi" {
-			isTz = true
-		}
-	} else if p, err := os.Readlink("/etc/localtime"); err == nil {
-		low := strings.ToLower(p)
-		if strings.Contains(low, "asia/shanghai") || strings.Contains(low, "asia/urumqi") {
-			isTz = true
-		}
-	}
-
-	for _, key := range []string{"LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES"} {
-		v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
-		if v == "" {
+// IsMainlandChinaLocale reports whether a POSIX/BCP-47/AppleLocale tag targets
+// mainland China (region subtag CN), e.g. "zh_CN", "zh_CN.UTF-8", "en_CN",
+// "zh-Hans-CN", or "zh_CN@calendar=chinese".
+func IsMainlandChinaLocale(locale string) bool {
+	tag := strings.TrimSpace(locale)
+	tag, _, _ = strings.Cut(tag, "@")
+	tag, _, _ = strings.Cut(tag, ".")
+	parts := strings.FieldsFunc(tag, func(c rune) bool { return c == '_' || c == '-' })
+	for i, part := range parts {
+		if i == 0 {
 			continue
 		}
-		if strings.HasPrefix(v, "zh_cn") || strings.HasPrefix(v, "zh-cn") || v == "zh" {
-			isLang = true
-			break
+		if strings.EqualFold(part, "CN") {
+			return true
 		}
 	}
-
-	return isTz || isLang
+	return false
 }
 
 func isZhCnLocaleValue(v string) bool {
@@ -68,39 +59,4 @@ func isZhCnLocaleValue(v string) bool {
 		return true
 	}
 	return s == "804" || s == "0804" || s == "00000804"
-}
-
-func isWindowsTimeZoneChina() bool {
-	k, err := winreg.OpenKey(winreg.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\TimeZoneInformation`, winreg.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-
-	for _, field := range []string{"TimeZoneKeyName", "StandardName"} {
-		if val, _, err := k.GetStringValue(field); err == nil {
-			if strings.EqualFold(strings.TrimSpace(val), "China Standard Time") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func isWindowsLocaleZhCN() bool {
-	k, err := winreg.OpenKey(winreg.CURRENT_USER, `Control Panel\International`, winreg.QUERY_VALUE)
-	if err == nil {
-		defer k.Close()
-		for _, field := range []string{"LocaleName", "Locale", "sLanguage"} {
-			if val, _, err := k.GetStringValue(field); err == nil && isZhCnLocaleValue(val) {
-				return true
-			}
-		}
-	}
-	for _, key := range []string{"LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES"} {
-		if isZhCnLocaleValue(os.Getenv(key)) {
-			return true
-		}
-	}
-	return false
 }

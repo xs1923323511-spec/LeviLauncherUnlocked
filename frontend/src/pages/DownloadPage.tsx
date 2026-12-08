@@ -17,6 +17,9 @@ import {
 } from "@heroui/react";
 import { PagePagination } from "@/components/PagePagination";
 import React, { useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
+import { useDiagnostics, OPEN_ACCOUNT_EVENT } from "@/utils/DiagnosticsContext";
+import { useLicenseSnapshot } from "@/utils/licenseStore";
+import { licenseInsight } from "@/utils/troubleshoot";
 import { UnifiedModal } from "@/components/UnifiedModal";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
@@ -46,9 +49,10 @@ import { COMPONENT_STYLES } from "@/constants/componentStyles";
 import { cn } from "@/utils/cn";
 import { ROUTES } from "@/constants/routes";
 import { useDownloadFilters } from "@/hooks/useDownloadFilters";
-import { Clipboard } from "@wailsio/runtime";
+import { Clipboard, System } from "@wailsio/runtime";
 import { normalizeVersionChannel, versionStatusKey, type PackageType, type VersionChannel } from "@/utils/packageType";
 
+import { AdaptiveDropdownPopover } from "@/components/AdaptivePopover";
 type ItemType = VersionChannel;
 
 type VersionItem = {
@@ -64,6 +68,8 @@ type VersionItem = {
 
 export const DownloadPage: React.FC = () => {
   const { t } = useTranslation();
+  const isMac = System.IsMac();
+  const { openDiagnostics } = useDiagnostics();
   const navigate = useNavigate();
   const { startDownload, isDownloading } = useDownloads();
   const [items, setItems] = useState<VersionItem[]>([]);
@@ -295,11 +301,12 @@ export const DownloadPage: React.FC = () => {
   };
 
   const fetchVersionItems = async (packageType = packageFilter): Promise<VersionItem[]> => {
-    if (packageType === "all") {
+    const effectivePackageType = isMac ? "gdk" : packageType;
+    if (effectivePackageType === "all") {
       const catalogs = await Promise.all([fetchVersionItems("gdk"), fetchVersionItems("uwp")]);
       return catalogs.flat();
     }
-    if (packageType === "uwp") {
+    if (effectivePackageType === "uwp") {
       const data = await minecraft.FetchUWPVersions();
       return (data || []).map((v) => ({
         version: v.version, short: v.version,
@@ -311,6 +318,9 @@ export const DownloadPage: React.FC = () => {
         ? await minecraft.IsMirrorEnabled()
         : false;
     const data = await minecraft.FetchHistoricalVersions(preferCN);
+    // Every source failed: the backend answers with empty lists and no
+    // source rather than an error; show it as a failure, not as no versions.
+    if (!data?._source) throw new Error("version catalog unavailable");
     return (["Preview", "Release"] as const).flatMap((type) =>
       ((type === "Preview" ? data.previewVersions : data.releaseVersions) || []).map((v: any) => ({
         version: v.version,
@@ -506,8 +516,10 @@ export const DownloadPage: React.FC = () => {
 
   return (
     <>
+      {/* On short windows the page scrolls and the table keeps room for a
+          few rows (its rows per page follow its height). */}
       <PageContainer
-        className="relative h-dvh min-h-0 overflow-hidden"
+        className="relative h-dvh min-h-0 overflow-hidden [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:[&>*]:shrink-0"
         animate={false}
       >
         <motion.div
@@ -594,7 +606,7 @@ export const DownloadPage: React.FC = () => {
                         state: {
                           mirrorVersion: "",
                           mirrorType: "Release",
-                          packageType: packageFilter === "uwp" ? "uwp" : "gdk",
+                          packageType: !isMac && packageFilter === "uwp" ? "uwp" : "gdk",
                           returnTo: ROUTES.download,
                         },
                       })
@@ -607,27 +619,29 @@ export const DownloadPage: React.FC = () => {
                   >
                     {t("audit.primary.local_install")}
                   </Button>
-                  <Dropdown>
-                    <Button variant="secondary" className="rounded-full" aria-label={t("uwp.package_type")} isDisabled={versionsLoading}>
-                      {packageFilter === "all" ? t("downloadpage.topcontent.types_all") : packageFilter.toUpperCase()}
-                    </Button>
-                    <Dropdown.Popover className={COMPONENT_STYLES.dropdown.content}>
-                      <Dropdown.Menu selectionMode="single" disallowEmptySelection selectedKeys={[packageFilter]}
-                        onSelectionChange={(keys) => {
-                          if (versionsLoading) return;
-                          const next = Array.from(keys)[0];
-                          if (next === "all" || next === "gdk" || next === "uwp") {
-                            setPackageFilter(next);
-                            if (next === "uwp") setLlFilter("all");
-                            if (next === "gdk" && typeFilter === "Beta") setTypeFilter("Release");
-                          }
-                        }}>
-                        <Dropdown.Item id="all" textValue={t("downloadpage.topcontent.types_all")}><Label>{t("downloadpage.topcontent.types_all")}</Label><Dropdown.ItemIndicator /></Dropdown.Item>
-                        <Dropdown.Item id="gdk" textValue="GDK"><Label>GDK</Label><Dropdown.ItemIndicator /></Dropdown.Item>
-                        <Dropdown.Item id="uwp" textValue="UWP"><Label>UWP</Label><Dropdown.ItemIndicator /></Dropdown.Item>
-                      </Dropdown.Menu>
-                    </Dropdown.Popover>
-                  </Dropdown>
+                  {!isMac && (
+                    <Dropdown>
+                      <Button variant="secondary" className="rounded-full" aria-label={t("uwp.package_type")} isDisabled={versionsLoading}>
+                        {packageFilter === "all" ? t("downloadpage.topcontent.types_all") : packageFilter.toUpperCase()}
+                      </Button>
+                      <AdaptiveDropdownPopover className={COMPONENT_STYLES.dropdown.content}>
+                        <Dropdown.Menu selectionMode="single" disallowEmptySelection selectedKeys={[packageFilter]}
+                          onSelectionChange={(keys) => {
+                            if (versionsLoading) return;
+                            const next = Array.from(keys)[0];
+                            if (next === "all" || next === "gdk" || next === "uwp") {
+                              setPackageFilter(next);
+                              if (next === "uwp") setLlFilter("all");
+                              if (next === "gdk" && typeFilter === "Beta") setTypeFilter("Release");
+                            }
+                          }}>
+                          <Dropdown.Item id="all" textValue={t("downloadpage.topcontent.types_all")}><Label>{t("downloadpage.topcontent.types_all")}</Label><Dropdown.ItemIndicator /></Dropdown.Item>
+                          <Dropdown.Item id="gdk" textValue="GDK"><Label>GDK</Label><Dropdown.ItemIndicator /></Dropdown.Item>
+                          <Dropdown.Item id="uwp" textValue="UWP"><Label>UWP</Label><Dropdown.ItemIndicator /></Dropdown.Item>
+                        </Dropdown.Menu>
+                      </AdaptiveDropdownPopover>
+                    </Dropdown>
+                  )}
                   <Dropdown>
                     <Button
                       variant={"secondary"}
@@ -638,7 +652,7 @@ export const DownloadPage: React.FC = () => {
                     >
                       {t("downloadpage.topcontent.types")}
                     </Button>
-                    <Dropdown.Popover
+                    <AdaptiveDropdownPopover
                       className={COMPONENT_STYLES.dropdown.content}
                     >
                       <Dropdown.Menu
@@ -674,9 +688,11 @@ export const DownloadPage: React.FC = () => {
                           </Label>
                           <Dropdown.ItemIndicator />
                         </Dropdown.Item>
-                        <Dropdown.Item id="Beta" textValue={t("uwp.beta")} isDisabled={packageFilter === "gdk"}>
-                          <Label>{t("uwp.beta")}</Label><Dropdown.ItemIndicator />
-                        </Dropdown.Item>
+                        {!isMac && (
+                          <Dropdown.Item id="Beta" textValue={t("uwp.beta")} isDisabled={packageFilter === "gdk"}>
+                            <Label>{t("uwp.beta")}</Label><Dropdown.ItemIndicator />
+                          </Dropdown.Item>
+                        )}
                         <Dropdown.Item
                           key="Preview"
                           id={"Preview"}
@@ -692,7 +708,7 @@ export const DownloadPage: React.FC = () => {
                           <Dropdown.ItemIndicator />
                         </Dropdown.Item>
                       </Dropdown.Menu>
-                    </Dropdown.Popover>
+                    </AdaptiveDropdownPopover>
                   </Dropdown>
                   <Dropdown>
                     <Button
@@ -704,7 +720,7 @@ export const DownloadPage: React.FC = () => {
                     >
                       {t("downloadpage.topcontent.status")}
                     </Button>
-                    <Dropdown.Popover
+                    <AdaptiveDropdownPopover
                       className={COMPONENT_STYLES.dropdown.content}
                     >
                       <Dropdown.Menu
@@ -754,7 +770,7 @@ export const DownloadPage: React.FC = () => {
                           <Dropdown.ItemIndicator />
                         </Dropdown.Item>
                       </Dropdown.Menu>
-                    </Dropdown.Popover>
+                    </AdaptiveDropdownPopover>
                   </Dropdown>
                   <Dropdown>
                     <Button
@@ -766,7 +782,7 @@ export const DownloadPage: React.FC = () => {
                     >
                       {t("downloadpage.topcontent.loader")}
                     </Button>
-                    <Dropdown.Popover
+                    <AdaptiveDropdownPopover
                       className={COMPONENT_STYLES.dropdown.content}
                     >
                       <Dropdown.Menu
@@ -798,7 +814,7 @@ export const DownloadPage: React.FC = () => {
                           <Dropdown.ItemIndicator />
                         </Dropdown.Item>
                       </Dropdown.Menu>
-                    </Dropdown.Popover>
+                    </AdaptiveDropdownPopover>
                   </Dropdown>
 
                   <div className="h-6 w-px bg-surface-quaternary mx-1" />
@@ -848,19 +864,23 @@ export const DownloadPage: React.FC = () => {
           initial="hidden"
           animate="visible"
           variants={cardVariants}
-          className="flex-1 min-h-0 flex flex-col"
+          className="flex-1 min-h-0 flex flex-col [@media(max-height:560px)]:flex-none"
         >
-          <Card className={cn("flex-1 min-h-0 gap-0 p-0 overflow-hidden", LAYOUT.GLASS_CARD.BASE)}>
-            <Card.Content className="p-0 flex flex-1 min-h-0 flex-col overflow-hidden relative">
+          <Card className={cn("flex-1 min-h-0 gap-0 p-0 overflow-hidden [@media(max-height:560px)]:flex-none", LAYOUT.GLASS_CARD.BASE)}>
+            <Card.Content className="p-0 flex flex-1 min-h-0 flex-col overflow-hidden relative [@media(max-height:560px)]:flex-none">
               {versionsError && items.length > 0 && (
-                <div role="alert" className="flex shrink-0 items-center justify-between gap-3 p-3 text-sm bg-warning/10 text-foreground">
-                  <span>{t("audit.primary.download.stale")}</span>
-                  <Button size="sm" variant="secondary" onPress={reloadAll} isDisabled={versionsLoading}>{t("download_manager.actions.retry")}</Button>
+                <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-3 p-3 text-sm bg-warning/10 text-foreground">
+                  <span className="min-w-0 flex-1">{t("audit.primary.download.stale")}</span>
+                  <div className="flex shrink-0 gap-2">
+                    <Button size="sm" variant="secondary" onPress={() => openDiagnostics({ topic: "download" })}>{t("troubleshoot.action.diagnose")}</Button>
+                    <Button size="sm" variant="secondary" onPress={reloadAll} isDisabled={versionsLoading}>{t("download_manager.actions.retry")}</Button>
+                  </div>
                 </div>
               )}
+              <LicenseBanner />
               <Table
                 ref={tableAreaRef}
-                className="flex-1 min-h-0 overflow-hidden"
+                className="flex-1 min-h-0 overflow-hidden [@media(max-height:560px)]:min-h-[13rem]"
                 variant="secondary"
               >
                 <Table.ScrollContainer className="h-full overflow-hidden">
@@ -925,8 +945,18 @@ export const DownloadPage: React.FC = () => {
                         <div className="flex flex-col items-center justify-center h-40 text-muted gap-2">
                           {versionsLoading ? <Spinner /> : <FaBoxOpen className="w-10 h-10 opacity-20" />}
                           <p role={versionsError ? "alert" : "status"}>{t(versionsLoading ? "common.loading" : versionsError ? "audit.primary.download.failed" : items.length > 0 ? "audit.primary.download.no_matches" : "downloadpage.table.empty")}</p>
+                          {versionsError && !versionsLoading && (
+                            <p className="max-w-md text-center text-xs">{t("troubleshoot.version_list_failed_hint")}</p>
+                          )}
                           {!versionsLoading && (versionsError || items.length === 0 ? (
-                            <Button size="sm" variant="secondary" onPress={reloadAll}>{t("download_manager.actions.retry")}</Button>
+                            <div className="flex flex-wrap justify-center gap-2">
+                              <Button size="sm" variant="secondary" onPress={reloadAll}>{t("download_manager.actions.retry")}</Button>
+                              {versionsError && (
+                                <Button size="sm" variant="secondary" onPress={() => openDiagnostics({ topic: "download" })}>
+                                  {t("troubleshoot.action.diagnose")}
+                                </Button>
+                              )}
+                            </div>
                           ) : (
                             <Button size="sm" variant="secondary" onPress={() => { setQuery(""); setTypeFilter("all"); setStatusFilter("all"); setLlFilter("all"); }}>{t("audit.primary.clear_filters")}</Button>
                           ))}
@@ -1100,7 +1130,7 @@ export const DownloadPage: React.FC = () => {
                                     >
                                       <FaChevronDown size={12} />
                                     </Button>
-                                    <Dropdown.Popover
+                                    <AdaptiveDropdownPopover
                                       className={
                                         COMPONENT_STYLES.dropdown.content
                                       }
@@ -1156,7 +1186,7 @@ export const DownloadPage: React.FC = () => {
                                           <Dropdown.ItemIndicator />
                                         </Dropdown.Item>
                                       </Dropdown.Menu>
-                                    </Dropdown.Popover>
+                                    </AdaptiveDropdownPopover>
                                   </Dropdown>
                                 </ButtonGroup>
                               ) : (
@@ -1581,5 +1611,37 @@ export const DownloadPage: React.FC = () => {
         )}
       </PageContainer>
     </>
+  );
+};
+
+// LicenseBanner tells, before a download fails on it, that the signed-in
+// account cannot license a channel (for example Release unavailable while
+// Preview is fine), why that usually happens and where to look.
+const LicenseBanner: React.FC = () => {
+  const { t } = useTranslation();
+  const { openDiagnostics } = useDiagnostics();
+  const license = useLicenseSnapshot();
+  if (!license.known) return null;
+  const unreachable = !license.xuid && license.unreachable;
+  const signedOut = !license.xuid && !unreachable;
+  const insight = unreachable ? "unreachable" : signedOut ? "signed_out" : licenseInsight(license.release, license.preview);
+  if (!insight || insight === "error" || insight === "partial_error") return null;
+  return (
+    <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 p-3 text-sm bg-surface-secondary/60 text-foreground">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{t(`troubleshoot.license.${insight}.title`)}</p>
+        <p className="text-xs text-foreground/75">{t(`troubleshoot.license.${insight}.banner`)}</p>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button size="sm" variant="secondary" onPress={() => window.dispatchEvent(new CustomEvent(OPEN_ACCOUNT_EVENT))}>
+          {t(signedOut ? "useravatar.sign_in" : "troubleshoot.action.open_account")}
+        </Button>
+        {!signedOut && (
+          <Button size="sm" variant="secondary" onPress={() => openDiagnostics({ topic: "license" })}>
+            {t("troubleshoot.action.diagnose")}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 };

@@ -1,8 +1,8 @@
-﻿import { openDirectory, showDirectoryOpenError } from "@/utils/explorer";
+import { openDirectory, showDirectoryOpenError } from "@/utils/explorer";
 import { useOverlayState } from "@heroui/react";
 import React, { useEffect } from "react";
 
-import { Events } from "@wailsio/runtime";
+import { Events, System } from "@wailsio/runtime";
 import { useNavigate } from "react-router-dom";
 import { compareVersions } from "@/utils/version";
 import {
@@ -16,10 +16,11 @@ import {
   ListDir,
 } from "bindings/github.com/liteldev/LeviLauncher/internal/app/minecraft";
 import * as contentService from "bindings/github.com/liteldev/LeviLauncher/internal/app/contentservice";
+import { PackType } from "bindings/github.com/liteldev/LeviLauncher/internal/packages/models";
 import * as modsService from "bindings/github.com/liteldev/LeviLauncher/internal/app/modsservice";
 import * as versionService from "bindings/github.com/liteldev/LeviLauncher/internal/app/versionservice";
 import * as userService from "bindings/github.com/liteldev/LeviLauncher/internal/app/userservice";
-import { getPlayerGamertagMap, listPlayers } from "@/utils/content";
+import { getPlayerGamertagMap, listPlayers, resolveContentPath } from "@/utils/content";
 import { ROUTES } from "@/constants/routes";
 import { normalizePackageType } from "@/utils/packageType";
 
@@ -65,6 +66,28 @@ const getNextRandomTipIndex = (currentIndex: number, totalTips: number) => {
   return nextIndex;
 };
 
+// ContentCounts are the counts of the content of the current instance
+// shown on the home page.
+export type ContentCounts = {
+  worlds: number;
+  behaviorPacks: number;
+  resourcePacks: number;
+  skinPacks: number;
+  servers: number;
+  screenshots: number;
+};
+
+const EMPTY_CONTENT_COUNTS: ContentCounts = {
+  worlds: 0,
+  behaviorPacks: 0,
+  resourcePacks: 0,
+  skinPacks: 0,
+  servers: 0,
+  screenshots: 0,
+};
+
+type PlayerCounts = Pick<ContentCounts, "worlds" | "skinPacks" | "servers" | "screenshots">;
+
 export const useLauncher = (args: any) => {
   const [isAnimating, setIsAnimating] = React.useState(true);
   let [currentVersion, setCurrentVersion] = React.useState<string>("");
@@ -95,11 +118,8 @@ export const useLauncher = (args: any) => {
 
   const navigate = useNavigate();
   const [launchErrorCode, setLaunchErrorCode] = React.useState<string>("");
-  const [contentCounts, setContentCounts] = React.useState<{
-    worlds: number;
-    resourcePacks: number;
-    behaviorPacks: number;
-  }>({ worlds: 0, resourcePacks: 0, behaviorPacks: 0 });
+  const [launchPrepareStage, setLaunchPrepareStage] = React.useState<"vcruntime" | "gameinput" | "runtime" | null>(null);
+  const [contentCounts, setContentCounts] = React.useState<ContentCounts>(EMPTY_CONTENT_COUNTS);
   const [giTotal, setGiTotal] = React.useState<number>(0);
   const [giDownloaded, setGiDownloaded] = React.useState<number>(0);
   const [vcTotal, setVcTotal] = React.useState<number>(0);
@@ -123,8 +143,6 @@ export const useLauncher = (args: any) => {
   const [tipIndex, setTipIndex] = React.useState<number>(0);
   const tipTimerRef = React.useRef<number | null>(null);
   const launchRequestActiveRef = React.useRef<boolean>(false);
-  // MOD: watchdog timer that releases a launch that never reported back.
-  const launchWatchdogRef = React.useRef<number | null>(null);
   const [launchPending, setLaunchPending] = React.useState(false);
   const [registrationPendingAction, setRegistrationPendingAction] = React.useState<"register" | "unregister" | null>(null);
   const registrationRequestActiveRef = React.useRef(false);
@@ -283,17 +301,7 @@ export const useLauncher = (args: any) => {
       saveCurrentVersionName(name);
       launchRequestActiveRef.current = true;
       setLaunchPending(true);
-      // MOD: watchdog. If neither the promise nor a launch event clears the
-      // flags (a stale monitor event can race with this call, and quitting the
-      // game with Alt+F4 then launching again is the case that hits it), the
-      // button would stay disabled forever. Release the flags after a while.
-      if (launchWatchdogRef.current) clearTimeout(launchWatchdogRef.current);
-      launchWatchdogRef.current = window.setTimeout(() => {
-        if (!launchRequestActiveRef.current) return;
-        launchRequestActiveRef.current = false;
-        setLaunchPending(false);
-        mcLaunchLoadingDisclosure.close();
-      }, 120000);
+      setLaunchPrepareStage(null);
       const launch = versionService?.LaunchVersionByName;
       if (typeof launch === "function") {
         launch(name)
@@ -311,6 +319,10 @@ export const useLauncher = (args: any) => {
               }
               launchRequestActiveRef.current = false;
               mcLaunchLoadingDisclosure.close();
+              if (s === "ERR_GAMEINPUT_MISSING") {
+                gameInputMissingDisclosure.open();
+                return;
+              }
               setLaunchErrorCode(s);
               launchFailedDisclosure.open();
             }
@@ -321,10 +333,6 @@ export const useLauncher = (args: any) => {
             setLaunchErrorCode("ERR_LAUNCH_GAME");
             launchFailedDisclosure.open();
           }).finally(() => {
-            if (launchWatchdogRef.current) {
-              clearTimeout(launchWatchdogRef.current);
-              launchWatchdogRef.current = null;
-            }
             setLaunchPending(false);
           });
       } else {
@@ -340,6 +348,7 @@ export const useLauncher = (args: any) => {
     navigate,
     launchFailedDisclosure,
     mcLaunchLoadingDisclosure,
+    gameInputMissingDisclosure,
   ]);
 
   const doForceLaunch = React.useCallback(() => {
@@ -397,7 +406,8 @@ export const useLauncher = (args: any) => {
     try {
       const vdir = await versionService.GetVersionsDir();
       if (!vdir) return;
-      const path = vdir + "\\" + currentVersion;
+      const sep = vdir.includes("\\") ? "\\" : "/";
+      const path = `${vdir.replace(/[\\/]+$/, "")}${sep}${currentVersion}`;
       await openDirectory(path);
     } catch (e) {
       showDirectoryOpenError(e);
@@ -627,6 +637,9 @@ export const useLauncher = (args: any) => {
   }, [requiresUWPRegistration, doRegister, doLaunch]);
 
   useEffect(() => {
+    // A native first run must reach Wine settings before any Windows
+    // runtime prerequisites can be checked or installed.
+    if (System.IsMac()) return;
     let disposed = false;
     let vcRuntimeRetryTimer: number | null = null;
 
@@ -669,7 +682,7 @@ export const useLauncher = (args: any) => {
         } catch {}
       }
       // The native DLL loader needs the desktop VC runtime on UWP too.
-      // GameInput and Gaming Services remain GDK-specific dependencies.
+      // GameInput remains a GDK dependency in Wine too.
       if (currentPackageType !== "gdk") return;
       if (
         !hasSessionDependencyCheckRun(DEPENDENCY_CHECK_SESSION_KEYS.gameInput)
@@ -694,7 +707,9 @@ export const useLauncher = (args: any) => {
             });
         } catch {}
       }
+      // Gaming Services is a Windows Store service; native hosts launch via Wine.
       if (
+        !System.IsMac() &&
         !hasSessionDependencyCheckRun(
           DEPENDENCY_CHECK_SESSION_KEYS.gamingServices,
         )
@@ -889,6 +904,7 @@ export const useLauncher = (args: any) => {
 
   const refreshContentCounts = React.useCallback(async () => {
     const countDir = async (path: string): Promise<number> => {
+      if (!path) return 0;
       try {
         const entries = await ListDir(path);
         return (entries || []).filter((e: any) => e.isDir).length;
@@ -896,87 +912,71 @@ export const useLauncher = (args: any) => {
         return 0;
       }
     };
+    // The counts of a player's content: worlds, skin packs, servers and
+    // screenshots ("" for a UWP instance, whose content has no player).
+    const countForPlayer = async (
+      name: string,
+      roots: any,
+      player: string,
+    ): Promise<PlayerCounts> => {
+      const worldsPath =
+        roots?.packageType === "uwp"
+          ? roots.worlds || ""
+          : player
+            ? resolveContentPath(roots, "minecraftWorlds", player)
+            : "";
+      const [worlds, packs, servers, screenshots] = await Promise.all([
+        countDir(worldsPath),
+        contentService.ListPacksForVersion(name, player).catch(() => []),
+        (minecraft as any).ListServers(name, player).catch(() => []),
+        contentService.ListScreenshots(name, player).catch(() => []),
+      ]);
+      return {
+        worlds,
+        skinPacks: (packs || []).filter(
+          (p: any) => Number(p?.manifest?.pack_type || 0) === PackType.PackTypeSkins,
+        ).length,
+        servers: (servers || []).length,
+        screenshots: (screenshots || []).length,
+      };
+    };
     try {
       const name = readCurrentVersionName();
       if (!name) {
-        setContentCounts({ worlds: 0, resourcePacks: 0, behaviorPacks: 0 });
+        setContentCounts(EMPTY_CONTENT_COUNTS);
         return;
       }
       const roots = await contentService.GetContentRoots(name);
-      const safe = roots || {
-        base: "",
-        usersRoot: "",
-        resourcePacks: "",
-        behaviorPacks: "",
-        isIsolation: false,
-        isPreview: false,
-      };
-      let worlds = 0;
+      const safe: any = roots || {};
+      const [resourcePacks, behaviorPacks] = await Promise.all([
+        countDir(safe.resourcePacks),
+        countDir(safe.behaviorPacks),
+      ]);
+      const shared = { resourcePacks, behaviorPacks };
 
-      let res = 0;
-      let bp = 0;
-      try {
-        const resEntries = await ListDir(safe.resourcePacks);
-        const resDirs = (resEntries || []).filter((e: any) => e.isDir);
-        res = resDirs.length;
-
-        bp = await countDir(safe.behaviorPacks);
-      } catch {}
-
-      if (roots?.packageType === "uwp") {
-        worlds = roots.worlds ? await countDir(roots.worlds) : 0;
-        setContentCounts({ worlds, resourcePacks: res, behaviorPacks: bp });
+      if (safe.packageType === "uwp" || !safe.usersRoot) {
+        setContentCounts({ ...shared, ...(await countForPlayer(name, safe, "")) });
         return;
       }
-      if (safe.usersRoot) {
+      const players = await listPlayers(safe.usersRoot).catch(() => [] as string[]);
+      const firstPlayer = players[0] || "";
+      setContentCounts({ ...shared, ...(await countForPlayer(name, safe, firstPlayer)) });
+
+      // The content page shows the signed-in player's content first.
+      (async () => {
         try {
-          const players = await listPlayers(safe.usersRoot);
-          let nextPlayer = players[0] || "";
-
-          if (nextPlayer) {
-            const wp = `${safe.usersRoot}\\${nextPlayer}\\games\\com.mojang\\minecraftWorlds`;
-            const defaultWorlds = await countDir(wp);
-            setContentCounts({
-              worlds: defaultWorlds,
-              resourcePacks: res,
-              behaviorPacks: bp,
-            });
-          } else {
-            setContentCounts({
-              worlds: 0,
-              resourcePacks: res,
-              behaviorPacks: bp,
-            });
+          const tag = await (userService as any)?.GetLocalUserGamertag?.();
+          if (!tag) return;
+          const map = await getPlayerGamertagMap(safe.usersRoot);
+          const matched = players.find((p) => map[p] === tag) || "";
+          if (matched && matched !== firstPlayer) {
+            const counts = await countForPlayer(name, safe, matched);
+            setContentCounts((prev) => ({ ...prev, ...counts }));
           }
-
-          (async () => {
-            try {
-              const tag = await (userService as any)?.GetLocalUserGamertag?.();
-              if (tag) {
-                const map = await getPlayerGamertagMap(safe.usersRoot);
-
-                let matchedPlayer = "";
-                for (const p of players) {
-                  if (map[p] === tag) {
-                    matchedPlayer = p;
-                    break;
-                  }
-                }
-
-                if (matchedPlayer && matchedPlayer !== nextPlayer) {
-                  const wp = `${safe.usersRoot}\\${matchedPlayer}\\games\\com.mojang\\minecraftWorlds`;
-                  const newWorlds = await countDir(wp);
-                  setContentCounts((prev) => ({ ...prev, worlds: newWorlds }));
-                }
-              }
-            } catch {}
-          })();
-          return;
         } catch {}
-      }
-      setContentCounts({ worlds: 0, resourcePacks: res, behaviorPacks: bp });
+      })();
     } catch {
-      setContentCounts({ worlds: 0, resourcePacks: 0, behaviorPacks: 0 });
+      setContentCounts(EMPTY_CONTENT_COUNTS);
     }
   }, []);
 
@@ -985,22 +985,30 @@ export const useLauncher = (args: any) => {
   }, [refreshContentCounts, currentVersion]);
 
   useEffect(() => {
+    const unlistenMcPrepare = Events.On("mc.launch.prepare", ({ data: stage }) => {
+      if (!System.IsMac() || !launchRequestActiveRef.current) return;
+      if (stage === "vcruntime" || stage === "gameinput" || stage === "runtime") {
+        setLaunchPrepareStage(stage);
+        mcLaunchLoadingDisclosure.open();
+      }
+    });
+
+    const unlistenMcProcessReady = Events.On("mc.launch.process_ready", () => {
+      if (System.IsMac()) mcLaunchLoadingDisclosure.close();
+    });
+
     const unlistenMcStart = Events.On("mc.launch.start", () => {
       if (!launchRequestActiveRef.current) return;
+      setLaunchPrepareStage(null);
       mcLaunchLoadingDisclosure.open();
     });
 
     const unlistenMcDone = Events.On("mc.launch.done", () => {
       launchRequestActiveRef.current = false;
-      // MOD: clear the pending flag here as well. It used to be reset only in
-      // the promise's finally(), so a stale monitor event racing with a new
-      // launch could leave the button disabled and the "starting" overlay up.
-      setLaunchPending(false);
       mcLaunchLoadingDisclosure.close();
     });
     const unlistenMcFailed = Events.On("mc.launch.failed", (data) => {
       launchRequestActiveRef.current = false;
-      setLaunchPending(false);
       mcLaunchLoadingDisclosure.close();
       const payload: any = (data as any)?.data ?? data;
       const first = Array.isArray(payload) ? payload[0] : payload;
@@ -1010,6 +1018,8 @@ export const useLauncher = (args: any) => {
     });
 
     return () => {
+      unlistenMcPrepare();
+      unlistenMcProcessReady();
       try {
         unlistenMcStart && (unlistenMcStart as any)();
       } catch {}
@@ -1349,6 +1359,7 @@ export const useLauncher = (args: any) => {
     registerAction,
     registrationPendingAction,
     launchPending,
+    launchPrepareStage,
     requiresUWPRegistration,
     tipIndex,
 

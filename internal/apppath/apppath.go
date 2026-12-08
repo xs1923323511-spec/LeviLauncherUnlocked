@@ -30,11 +30,15 @@ const (
 	WorldBackupsDirName    = "Worlds"
 	InstanceBackupsDirName = "Instances"
 
-	CacheDirName               = "Cache"
-	InstallersDirName          = "Installers"
-	UpdatesDirName             = "Updates"
-	DownloadsDirName           = "Downloads"
-	ImportsDirName             = "Imports"
+	CacheDirName      = "Cache"
+	InstallersDirName = "Installers"
+	UpdatesDirName    = "Updates"
+	DownloadsDirName  = "Downloads"
+	ImportsDirName    = "Imports"
+	SchemasDirName    = "Schemas"
+	// UpgradesDirName stages a new game build while an instance is upgraded in
+	// place; it shares the volume of Instances, so the swap is a rename.
+	UpgradesDirName            = "Upgrades"
 	GDKPendingVersionsFileName = "gdk-pending-versions.json"
 	GamertagsFileName          = "gamertags.json"
 
@@ -47,7 +51,7 @@ const (
 	MigrationLockFileName = "storage-migration.lock"
 
 	// InstanceStateDirName holds the launcher's state inside an instance, as
-	// .lip holds lip's.
+	// .lip holds the package workspace state.
 	InstanceStateDirName  = ".levilauncher"
 	InstanceMetaFileName  = "instance.json"
 	InstanceIconFileName  = "icon.ico"
@@ -156,9 +160,10 @@ func LocalDir() string {
 	return filepath.Join(LocalAppData(), AppDirName)
 }
 
-// LogsDir is LocalDir\Logs, also in legacy mode: the log is opened before the
-// migration decides the layout.
-func LogsDir() string { return filepath.Join(LocalDir(), LogsDirName) }
+// LogsDir is LocalDir\Logs on Windows, also in legacy mode: the log is
+// opened before the migration decides the layout. On macOS it is
+// ~/Library/Logs/LeviLauncher (logsDir).
+func LogsDir() string { return logsDir() }
 
 func StartupLogPath() string { return filepath.Join(LogsDir(), StartupLogFileName) }
 
@@ -233,8 +238,10 @@ func WorldBackupsDir() string { return filepath.Join(BackupsDir(), WorldBackupsD
 
 func InstanceBackupsDir() string { return filepath.Join(BackupsDir(), InstanceBackupsDirName) }
 
-// CacheDir holds what can be deleted at any time without losing anything.
-func CacheDir() string { return filepath.Join(BaseRoot(), CacheDirName) }
+// CacheDir holds what can be deleted at any time without losing anything:
+// <BaseRoot>\Cache on Windows, ~/Library/Caches/LeviLauncher on macOS
+// (cacheDir).
+func CacheDir() string { return cacheDir() }
 
 // InstallersDir holds downloaded game packages and redistributables.
 func InstallersDir() (string, error) {
@@ -258,6 +265,10 @@ func DownloadsDir() string { return filepath.Join(CacheDir(), DownloadsDirName) 
 // ImportsDir holds files the frontend hands over for an import.
 func ImportsDir() string { return filepath.Join(CacheDir(), ImportsDirName) }
 
+// SchemasDir keeps the JSON Schemas of mod configuration files that are https
+// URLs, used when they cannot be got again.
+func SchemasDir() string { return filepath.Join(CacheDir(), SchemasDirName) }
+
 func GDKPendingVersionsPath() string {
 	if d := LegacyMode(); d != "" {
 		return filepath.Join(d, LegacyGDKPendingFileName)
@@ -279,18 +290,10 @@ func InstanceStateDir(instanceDir string) string {
 
 // EnsureDirs creates the fixed directories of the layout.
 func EnsureDirs() error {
-	for _, dir := range []string{ConfigDir(), LocalDir(), LogsDir(), AccountsDir(), WebView2Dir(), BaseRoot()} {
+	for _, dir := range fixedDirs() {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func MinecraftData(isPreview bool) string {
-	suffix := "Minecraft Bedrock"
-	if isPreview {
-		suffix = "Minecraft Bedrock Preview"
-	}
-	return filepath.Join(AppData(), suffix)
 }

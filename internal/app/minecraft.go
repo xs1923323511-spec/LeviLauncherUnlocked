@@ -23,10 +23,12 @@ import (
 	"github.com/liteldev/LeviLauncher/internal/lang"
 	"github.com/liteldev/LeviLauncher/internal/launch"
 	"github.com/liteldev/LeviLauncher/internal/leviloader"
-	"github.com/liteldev/LeviLauncher/internal/lip"
 	"github.com/liteldev/LeviLauncher/internal/mcservice"
+	"github.com/liteldev/LeviLauncher/internal/modindex"
 	"github.com/liteldev/LeviLauncher/internal/packages"
+	"github.com/liteldev/LeviLauncher/internal/pkgmgr"
 	"github.com/liteldev/LeviLauncher/internal/registry"
+	"github.com/liteldev/LeviLauncher/internal/resourcemeta"
 	"github.com/liteldev/LeviLauncher/internal/storage"
 	"github.com/liteldev/LeviLauncher/internal/types"
 	"github.com/liteldev/LeviLauncher/internal/update"
@@ -130,20 +132,57 @@ func (a *Minecraft) UninstallLeviLamina(targetName string) string {
 	return mcservice.UninstallLeviLamina(a.ctx, targetName)
 }
 
-func (a *Minecraft) InstallLIPPackage(targetName string, identifier string, version string) string {
-	return mcservice.InstallLIPPackage(a.ctx, targetName, identifier, version)
+func (a *Minecraft) InstallPackage(targetName string, identifier string, version string) string {
+	return mcservice.InstallPackage(a.ctx, targetName, identifier, version)
 }
 
-func (a *Minecraft) UninstallLIPPackage(targetName string, identifier string) string {
-	return mcservice.UninstallLIPPackage(a.ctx, targetName, identifier)
+// CurseForgeInstallsAsPackage reports whether a CurseForge file named
+// fileName installs into the instance as a package (InstallCurseForgeFile);
+// otherwise it is downloaded and imported.
+func (a *Minecraft) CurseForgeInstallsAsPackage(targetName string, fileName string) bool {
+	return mcservice.CurseForgeInstallsAsPackage(targetName, fileName)
 }
 
-func (a *Minecraft) GetLIPPackageInstallState(targetName string, identifier string) types.LIPPackageInstallState {
-	return mcservice.GetLIPPackageInstallState(a.ctx, targetName, identifier)
+// GetCurseForgeFileGroups maps each file of files that installs together
+// with other files of its project to the ids of all of them.
+func (a *Minecraft) GetCurseForgeFileGroups(files []cursetypes.File) map[int64][]int64 {
+	return mcservice.CurseForgeFileGroups(files)
 }
 
-func (a *Minecraft) GetLIPPackageInstallStates(targetName string, identifiers []string) []types.LIPPackageInstallStateEntry {
-	return mcservice.GetLIPPackageInstallStates(a.ctx, targetName, identifiers)
+// InstallCurseForgeFile installs a file of a CurseForge project into an
+// instance as the package curseforge.com/<projectID>.
+func (a *Minecraft) InstallCurseForgeFile(targetName string, projectID int64, fileID int64, releaseType int64) string {
+	return mcservice.InstallCurseForgeFile(a.ctx, targetName, projectID, fileID, releaseType)
+}
+
+// EnsureArke installs Arke, which runs Java Edition shader packs, into an
+// instance unless it is installed, before a shader pack is installed.
+func (a *Minecraft) EnsureArke(targetName string) string {
+	return mcservice.EnsureArke(a.ctx, targetName)
+}
+
+// InstallLocalPackage installs a package from a local ZIP archive, directory
+// or lip.toml into an instance.
+func (a *Minecraft) InstallLocalPackage(targetName string, path string) string {
+	return mcservice.InstallLocalPackage(a.ctx, targetName, path)
+}
+
+func (a *Minecraft) UninstallPackage(targetName string, identifier string) string {
+	return mcservice.UninstallPackage(a.ctx, targetName, identifier)
+}
+
+func (a *Minecraft) GetPackageInstallState(targetName string, identifier string) types.PackageInstallState {
+	return mcservice.GetPackageInstallState(a.ctx, targetName, identifier)
+}
+
+func (a *Minecraft) GetPackageInstallStates(targetName string, identifiers []string) []types.PackageInstallStateEntry {
+	return mcservice.GetPackageInstallStates(a.ctx, targetName, identifiers)
+}
+
+// GetInstalledPackageStates returns the instance's installed packages with the
+// mod folders the workspace records for each.
+func (a *Minecraft) GetInstalledPackageStates(targetName string) []types.PackageInstallStateEntry {
+	return mcservice.GetInstalledPackageStates(a.ctx, targetName)
 }
 
 type KnownFolder struct {
@@ -210,6 +249,7 @@ type Minecraft struct {
 	contentManager contentService
 	localImages    *localImageRegistry
 	launcherStarts launcherStartState
+	resourceMeta   *resourcemeta.Service
 }
 
 type launchService interface {
@@ -280,25 +320,66 @@ func NewMinecraftWithDeps(deps MinecraftDeps) *Minecraft {
 		launcher:       launcher,
 		contentManager: contentManager,
 		localImages:    newLocalImageRegistry(),
+		resourceMeta:   newResourceMetaService(curseClient),
 	}
 }
 
-func (a *Minecraft) GetLIPPackageReadme(projectURL string) (string, error) {
-	return lip.FetchPackageReadme(projectURL)
+// newResourceMetaService describes packages from the mod catalogue and
+// CurseForge (with curseClient), cached in the launcher's cache folder.
+func newResourceMetaService(curseClient client.CurseClient) *resourcemeta.Service {
+	return &resourcemeta.Service{
+		Path: filepath.Join(apppath.CacheDir(), "resource-meta.v1.json"),
+		Fetch: resourcemeta.Fetchers{
+			Catalog: func(ctx context.Context, id string) (*modindex.Detail, error) {
+				return modindex.NewClient().FetchDetail(ctx, id)
+			},
+			CatalogStats: func(ctx context.Context) (map[string]modindex.IndexStats, error) {
+				return modindex.NewClient().FetchIndexStats(ctx)
+			},
+			CurseForge: func(ctx context.Context, ids []int64) ([]cursetypes.ModData, error) {
+				res, err := curseClient.GetModsByIDs(ctx, &client.GetModsByIdsListRequest{ModIds: ids})
+				if err != nil {
+					return nil, err
+				}
+				if res == nil {
+					return nil, nil
+				}
+				return res.Data, nil
+			},
+		},
+	}
 }
 
-func (a *Minecraft) GetLipGithubProxy() string {
-	return lip.GithubProxy()
+// GetResourceMetas gives how the resource markets (the mod catalogue and
+// CurseForge) describe the package ids they have, from the cache while it
+// is fresh; refresh fetches them again. Offline, the cached ones are given.
+func (a *Minecraft) GetResourceMetas(ids []string, refresh bool) []types.ResourceMeta {
+	if a == nil || a.resourceMeta == nil {
+		return []types.ResourceMeta{}
+	}
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.resourceMeta.Get(ctx, ids, refresh)
 }
 
-func (a *Minecraft) SetLipGithubProxy(proxy string) string {
-	return lip.SetGithubProxy(proxy)
+func (a *Minecraft) GetPackageReadme(projectURL string) (string, error) {
+	return pkgmgr.FetchPackageReadme(projectURL)
+}
+
+func (a *Minecraft) GetGithubProxy() string {
+	return pkgmgr.GithubProxy()
+}
+
+func (a *Minecraft) SetGithubProxy(proxy string) string {
+	return pkgmgr.SetGithubProxy(proxy)
 }
 
 func (a *Minecraft) CacheClean() string {
-	if err := lip.CacheClean(a.ctx); err != nil {
-		log.Printf("lip: cache clean failed: %v", err)
-		return lip.ErrorResult(lip.ErrorCode(err), err)
+	if err := pkgmgr.CacheClean(a.ctx); err != nil {
+		log.Printf("pkg: cache clean failed: %v", err)
+		return pkgmgr.ErrorResult(pkgmgr.ErrorCode(err), err)
 	}
 	return ""
 }
@@ -364,6 +445,16 @@ func (a *Minecraft) ResumeMsixvcDownload() { mcservice.ResumeMsixvcDownload() }
 func (a *Minecraft) CancelMsixvcDownload() { mcservice.CancelMsixvcDownload() }
 func (a *Minecraft) CancelMsixvcDownloadTask(dest string) {
 	mcservice.CancelMsixvcDownloadTask(dest)
+}
+
+// PauseMsixvcDownloadTask pauses one download, keeping its partial file.
+func (a *Minecraft) PauseMsixvcDownloadTask(dest string) {
+	mcservice.PauseMsixvcDownloadTask(dest)
+}
+
+// ResumeMsixvcDownloadTask resumes a paused download from its partial file.
+func (a *Minecraft) ResumeMsixvcDownloadTask(dest string) {
+	mcservice.ResumeMsixvcDownloadTask(dest)
 }
 
 func (a *Minecraft) InstallExtractMsixvc(name string, folderName string, isPreview bool) string {

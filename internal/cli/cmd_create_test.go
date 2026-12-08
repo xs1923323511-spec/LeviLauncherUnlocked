@@ -18,7 +18,7 @@ func TestInstanceCreateCatalogueBuild(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	want := []string{
-		// MOD: licence gate is bypassed in the cracked build.
+		"licence",
 		"download http://fast/r51 -> Release 1.21.51.02.msixvc md5=m51 verify=false",
 		"extract-gdk Release 1.21.51.02.msixvc 1.21.51.02",
 		"meta 1.21.51.02 1.21.51.02 release iso=true",
@@ -63,7 +63,7 @@ func TestInstanceCreateRollsBack(t *testing.T) {
 	f.file("Release 1.21.51.02.msixvc", 1)
 	for _, step := range []string{"meta", "copy", "loader"} {
 		f.calls = nil
-		f.fail = map[string]string{step: "ERR_LIP_INSTALL_FAILED"}
+		f.fail = map[string]string{step: "ERR_LEVILAMINA_INSTALL_FAILED"}
 		code, _, errs := h.run("install", "1.21.51.02", "--loader", "--copy-data-from", "system")
 		if code != ExitFailure || !f.called("delete 1.21.51.02") || !strings.Contains(errs, "Removed the half-created instance") {
 			t.Errorf("%s: exit %d calls %v errs %s", step, code, f.calls, errs)
@@ -82,21 +82,30 @@ func TestInstanceCreateRollsBack(t *testing.T) {
 }
 
 func TestInstanceCreateAccountAndLicence(t *testing.T) {
-	// MOD: account and licence gates are bypassed in the cracked build.
 	h := newHarness(t)
 	f := newFakeInstall(t, h)
 	f.account = false
-	if code, _, errs := h.run("install", "latest"); code != 0 || f.called("licence") {
+	if code, _, errs := h.run("install", "latest"); code != ExitAuth || f.called("download") || !strings.Contains(errs, "account login") {
 		t.Errorf("no account: %d %v %s", code, f.calls, errs)
 	}
 	f.account = true
-	for _, state := range []string{"not_entitled", "trial", "error", "authorized"} {
+	for _, tc := range []struct {
+		state string
+		exit  int
+	}{{"not_entitled", ExitAuth}, {"error", 0}, {"authorized", 0}} {
+		state, exit := tc.state, tc.exit
 		f.licence, f.calls = state, nil
 		h.instances = nil
 		os.Remove(filepath.Join(f.dir, "Release 1.21.124.02.msixvc"))
 		code, _, errs := h.run("install", "latest")
-		if code != 0 || f.called("licence") {
-			t.Errorf("licence %s: %d %v %s", state, code, f.calls, errs)
+		if exit == 0 && !f.called("licence") {
+			t.Errorf("licence %s: not checked", state)
+		}
+		if code != exit {
+			t.Errorf("licence %s: %d %s", state, code, errs)
+		}
+		if exit != 0 && f.called("download") {
+			t.Errorf("licence %s: downloaded anyway", state)
 		}
 	}
 	// UWP builds need no account.

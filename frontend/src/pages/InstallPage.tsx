@@ -1,4 +1,5 @@
 import { openDirectory, showDirectoryOpenError } from "@/utils/explorer";
+import { InstallProgressRow } from "@/components/InstallProgressRow";
 import { ModalDescription } from "@/components/ModalPrimitives";
 import {
   Button,
@@ -10,7 +11,7 @@ import {
   Label,
   ListBox,
   Select,
-  ProgressBar,
+  Spinner,
   Switch,
   TextField,
   toast,
@@ -22,19 +23,32 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FaChevronDown } from "react-icons/fa";
-import { ROUTES } from "@/constants/routes";
+import { FiAlertTriangle } from "react-icons/fi";
+import { ROUTES, routeTo } from "@/constants/routes";
 import { useVersionStatus } from "@/utils/VersionStatusContext";
 import { useLeviLamina } from "@/utils/LeviLaminaContext";
+import { useModIntelligence } from "@/utils/ModIntelligenceContext";
 import {
-  LipTaskProgress,
-  useLipTaskConsole,
-  useLipTaskProgress,
-} from "@/utils/LipTaskConsoleContext";
+  PackageTaskProgress,
+  usePackageTaskConsole,
+  usePackageTaskProgress,
+} from "@/utils/PackageTaskConsoleContext";
 import { resolveInstallError } from "@/utils/installError";
+import { ErrorDetail } from "@/components/ErrorDetail";
+import { splitErrorResult } from "@/utils/errorDetail";
 import { saveCurrentVersionName } from "@/utils/currentVersion";
 import { setNavLockReason } from "@/hooks/useAppNavigation";
+import {
+  fetchPackageDetailDirect,
+  type PackageDetail,
+} from "@/utils/content";
+import {
+  LEVI_WINE_BRIDGE_IDENTIFIER,
+  resolveWineBridgeOptionState,
+  type WineBridgeCatalogStatus,
+} from "@/utils/wineBridge";
 import { motion, AnimatePresence } from "framer-motion";
-import { Clipboard, Dialogs, Events } from "@wailsio/runtime";
+import { Clipboard, Dialogs, Events, System } from "@wailsio/runtime";
 import * as minecraft from "bindings/github.com/liteldev/LeviLauncher/internal/app/minecraft";
 import {
   CopyVersionDataFromGDK,
@@ -56,6 +70,7 @@ import { COMPONENT_STYLES } from "@/constants/componentStyles";
 import { cn } from "@/utils/cn";
 import { isAppxInstaller, normalizePackageType, normalizeVersionChannel, supportsVersionIsolation, UWP_ISOLATION_MIN_VERSION, type VersionChannel } from "@/utils/packageType";
 
+import { AdaptiveDropdownPopover, AdaptiveSelectPopover } from "@/components/AdaptivePopover";
 type ItemType = VersionChannel;
 
 const INSTALL_ISOLATION_PREFERENCE_KEY = "ll.install.enableIsolation";
@@ -79,57 +94,14 @@ function formatInstallSize(n: number): string {
   return n + " B";
 }
 
-// Mirrors LipTaskProgressView's row (label + amount/percent above a small
-// bar) so the extract bar and the LeviLamina step look the same in one slot.
-function InstallProgressRow({
-  label,
-  amount,
-  value,
-  className,
-}: {
-  label: string;
-  amount?: string;
-  value?: number;
-  className?: string;
-}) {
-  return (
-    <div className={cn("min-w-0 space-y-1.5", className)}>
-      <div className="flex min-w-0 items-baseline justify-between gap-3 text-xs leading-5">
-        <span className="min-w-0 truncate font-semibold text-foreground">
-          {label}
-        </span>
-        <div className="flex shrink-0 items-baseline gap-2 tabular-nums text-muted">
-          {amount ? <span>{amount}</span> : null}
-          {value !== undefined ? (
-            <span className="min-w-9 text-right font-medium text-foreground/80 dark:text-zinc-300">
-              {`${Math.floor(value)}%`}
-            </span>
-          ) : null}
-        </div>
-      </div>
-      <ProgressBar
-        aria-label={label}
-        value={value}
-        isIndeterminate={value === undefined}
-        size="sm"
-        color="accent"
-        className="w-full"
-      >
-        <ProgressBar.Track>
-          <ProgressBar.Fill />
-        </ProgressBar.Track>
-      </ProgressBar>
-    </div>
-  );
-}
-
 export default function InstallPage() {
   const { t } = useTranslation();
-  const { runWithLipTask } = useLipTaskConsole();
-  const lipProgress = useLipTaskProgress();
+  const { runWithPackageTask } = usePackageTaskConsole();
+  const pkgProgress = usePackageTaskProgress();
   const navigate = useNavigate();
   const location = useLocation() as any;
   const { refreshAll } = useVersionStatus();
+  const { invalidateInstance } = useModIntelligence();
 
   const mirrorVersion: string = String(location?.state?.mirrorVersion || "");
   const mirrorType = normalizeVersionChannel(location?.state?.mirrorType);
@@ -153,10 +125,15 @@ export default function InstallPage() {
   const [inheritCandidates, setInheritCandidates] = useState<string[]>([]);
   const [installError, setInstallError] = useState<string>("");
   const [failureDetails, setFailureDetails] = useState("");
+  const failure = useMemo(() => splitErrorResult(failureDetails), [failureDetails]);
   const [installing, setInstalling] = useState<boolean>(false);
-  // The LeviLamina step runs lip tasks; their progress replaces the
-  // extraction bar while it runs.
+  // The LeviLamina and LeviWineBridge steps run package tasks; their progress
+  // replaces the extraction bar while running.
   const [installingLL, setInstallingLL] = useState<boolean>(false);
+  const [installingWineBridge, setInstallingWineBridge] = useState<boolean>(false);
+  const [wineBridgeWarning, setWineBridgeWarning] = useState<string>("");
+  const [wineBridgeInstalledVersion, setWineBridgeInstalledVersion] =
+    useState<string>("");
   const [installingVersion, setInstallingVersion] = useState<string>("");
   const [installingTargetName, setInstallingTargetName] = useState<string>("");
   const [installedFolderName, setInstalledFolderName] = useState<string>("");
@@ -166,13 +143,58 @@ export default function InstallPage() {
     ? isAppxInstaller(customInstallerPath) ? "uwp" : "gdk"
     : normalizePackageType(location?.state?.packageType);
   const isUWP = packageType === "uwp";
+  const isMac = System.IsMac();
+  const requiresWine = !isUWP && isMac;
+  const [wineReady, setWineReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!requiresWine) return;
+    let active = true;
+    minecraft.GetWineSettings().then((settings) => minecraft.CheckWineSettings(settings)).then(
+      () => { if (active) setWineReady(true); },
+      () => { if (active) setWineReady(false); },
+    );
+    return () => { active = false; };
+  }, [requiresWine]);
+  const canInstall = !requiresWine || wineReady === true;
   // Unknown local packages can request isolation; their manifest is checked after extraction.
   const isolationSupported = (isUWP && !!customInstallerPath && !mirrorVersion.trim()) ||
     supportsVersionIsolation(packageType, mirrorVersion);
   const isLeviLaminaSupported = !isUWP && Boolean(location?.state?.isLeviLaminaSupported);
-  // Checked by default; only takes effect while the package supports LeviLamina.
+  // A mod to install once the instance is created: the mod catalogue opens
+  // this page for a mod version that needs another game, with the game and
+  // LeviLamina version it runs on, as the package manager sets up a pack.
+  // An import of a modpack opens it with the path of the modpack (path),
+  // installed from that local file.
+  const pendingPackage = useMemo<{
+    identifier: string;
+    name: string;
+    version: string;
+    path?: string;
+  } | null>(() => {
+    const raw = location?.state?.pendingPackage;
+    const identifier = String(raw?.identifier || "").trim();
+    const version = String(raw?.version || "").trim();
+    const path = String(raw?.path || "").trim();
+    if (!identifier || !version) return null;
+    return { identifier, version, name: String(raw?.name || identifier), ...(path ? { path } : {}) };
+  }, [location?.state?.pendingPackage]);
+  // Checked by default, and always while a mod that needs it is pending.
   const [llSwitchOn, setInstallLeviLamina] = useState<boolean>(true);
-  const installLeviLamina = isLeviLaminaSupported && llSwitchOn;
+  const installLeviLamina =
+    isLeviLaminaSupported && (llSwitchOn || Boolean(pendingPackage));
+  const [installingPendingPackage, setInstallingPendingPackage] =
+    useState<boolean>(false);
+  const [pendingPackageInstalled, setPendingPackageInstalled] =
+    useState<boolean>(false);
+  const [pendingPackageWarning, setPendingPackageWarning] =
+    useState<string>("");
+  const showWineBridgeOption = isMac && isLeviLaminaSupported && installLeviLamina;
+  const [wineBridgeSwitchOn, setInstallWineBridge] = useState<boolean>(true);
+  const [wineBridgeCatalogStatus, setWineBridgeCatalogStatus] =
+    useState<WineBridgeCatalogStatus>("idle");
+  const [wineBridgeDetail, setWineBridgeDetail] =
+    useState<PackageDetail | null>(null);
+  const [wineBridgeReloadToken, setWineBridgeReloadToken] = useState<number>(0);
   const [installerDir, setInstallerDir] = useState<string>("");
   const [downloadResolved, setDownloadResolved] = useState<boolean>(false);
   const { getSupportedLLVersions, getLatestLLVersion } = useLeviLamina();
@@ -184,7 +206,9 @@ export default function InstallPage() {
   } = useOverlayState();
   const [rcVersion, setRcVersion] = useState("");
   const [llSupportedVersions, setLLSupportedVersions] = useState<string[]>([]);
-  const [selectedLLVersion, setSelectedLLVersion] = useState<string>("");
+  const [selectedLLVersion, setSelectedLLVersion] = useState<string>(() =>
+    String(location?.state?.llVersion || "").trim(),
+  );
   const [extractInfo, setExtractInfo] = useState<{
     files: number;
     bytes: number;
@@ -432,6 +456,64 @@ export default function InstallPage() {
     });
   }, [installLeviLamina, mirrorVersion, getSupportedLLVersions, isUWP]);
 
+  useEffect(() => {
+    if (!showWineBridgeOption) return;
+    if (wineBridgeReloadToken === 0 && wineBridgeDetail) return;
+
+    const controller = new AbortController();
+    let active = true;
+    setWineBridgeCatalogStatus("loading");
+    fetchPackageDetailDirect(LEVI_WINE_BRIDGE_IDENTIFIER, {
+      forceRefresh: wineBridgeReloadToken > 0,
+      signal: controller.signal,
+    })
+      .then((detail) => {
+        if (!active || controller.signal.aborted) return;
+        setWineBridgeDetail(detail);
+        setWineBridgeCatalogStatus(detail ? "ready" : "error");
+      })
+      .catch(() => {
+        if (!active || controller.signal.aborted) return;
+        setWineBridgeDetail(null);
+        setWineBridgeCatalogStatus("error");
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [showWineBridgeOption, wineBridgeReloadToken]);
+
+  const effectiveLLVersion = useMemo(
+    () =>
+      String(
+        selectedLLVersion ||
+          (mirrorVersion ? getLatestLLVersion(mirrorVersion) : ""),
+      ).trim(),
+    [selectedLLVersion, mirrorVersion, getLatestLLVersion],
+  );
+
+  const wineBridgeOption = useMemo(
+    () =>
+      resolveWineBridgeOptionState({
+        catalogStatus: wineBridgeCatalogStatus,
+        pkg: wineBridgeDetail,
+        llVersion: effectiveLLVersion,
+        userEnabled: wineBridgeSwitchOn,
+      }),
+    [
+      wineBridgeCatalogStatus,
+      wineBridgeDetail,
+      effectiveLLVersion,
+      wineBridgeSwitchOn,
+    ],
+  );
+
+  const shouldInstallWineBridge =
+    showWineBridgeOption &&
+    wineBridgeOption.checked &&
+    Boolean(wineBridgeOption.candidate);
+
   const headerTitle = useMemo(() => {
     if (installing)
       return t("downloadmodal.installing.title") as unknown as string;
@@ -451,9 +533,12 @@ export default function InstallPage() {
   };
 
   const proceedInstall = async () => {
+    if (!canInstall) return;
     setFailureDetails("");
     setInstallError("");
     setResultMsg("");
+    setWineBridgeWarning("");
+    setWineBridgeInstalledVersion("");
 
     const name = (installName || "").trim();
     let installationCreated = false;
@@ -582,7 +667,7 @@ export default function InstallPage() {
           const installLL = (minecraft as any)?.InstallLeviLamina;
           if (typeof installLL === "function") {
             setInstallingLL(true);
-            await runWithLipTask(
+            await runWithPackageTask(
               {
                 action: "install",
                 target: name,
@@ -609,6 +694,94 @@ export default function InstallPage() {
         } finally {
           setInstallingLL(false);
         }
+
+        if (shouldInstallWineBridge && wineBridgeOption.candidate) {
+          const candidate = wineBridgeOption.candidate;
+          const installPackage = (minecraft as any)?.InstallPackage;
+          if (typeof installPackage === "function") {
+            try {
+              setInstallingWineBridge(true);
+              await runWithPackageTask(
+                {
+                  action: "install",
+                  target: name,
+                  methods: ["Install", "Update"],
+                  feedbackMode: "inline",
+                  errorConsole: false,
+                },
+                async ({ addLog }) => {
+                  addLog(
+                    "info",
+                    `Install ${candidate.identifier}@${candidate.version}`,
+                  );
+                  const wbErr: string = await installPackage(
+                    name,
+                    candidate.identifier,
+                    candidate.version,
+                  );
+                  if (String(wbErr || "").trim()) {
+                    throw new Error(String(wbErr));
+                  }
+                },
+              );
+              setWineBridgeInstalledVersion(candidate.version);
+            } catch (e: any) {
+              const rawErr = String(
+                e?.message || e || "ERR_LEVILAMINA_INSTALL_FAILED",
+              );
+              setWineBridgeWarning(rawErr);
+              toast(t("common.tip"), {
+                description: t("downloadpage.install.wine_bridge_failed_toast"),
+                variant: "warning",
+                timeout: 5000,
+              });
+            } finally {
+              setInstallingWineBridge(false);
+            }
+          }
+        }
+
+        if (pendingPackage) {
+          try {
+            setInstallingPendingPackage(true);
+            await runWithPackageTask(
+              {
+                action: "install",
+                target: name,
+                methods: ["Install", "Update"],
+                feedbackMode: "inline",
+                errorConsole: false,
+              },
+              async ({ addLog }) => {
+                addLog(
+                  "info",
+                  `Install ${pendingPackage.identifier}@${pendingPackage.version}`,
+                );
+                const pkgErr: string = pendingPackage.path
+                  ? await minecraft.InstallLocalPackage(name, pendingPackage.path)
+                  : await minecraft.InstallPackage(
+                      name,
+                      pendingPackage.identifier,
+                      pendingPackage.version,
+                    );
+                if (String(pkgErr || "").trim()) {
+                  throw new Error(String(pkgErr));
+                }
+              },
+            );
+            setPendingPackageInstalled(true);
+          } catch (e: any) {
+            // The instance stays: the mod can be installed again from the
+            // catalogue.
+            setPendingPackageWarning(
+              String(e?.message || e || "ERR_PKG_INSTALL_FAILED"),
+            );
+          } finally {
+            setInstallingPendingPackage(false);
+          }
+        }
+
+        invalidateInstance(name, "install-complete");
       }
 
       try {
@@ -650,6 +823,7 @@ export default function InstallPage() {
   };
 
   const handleInstall = async () => {
+    if (!canInstall) return;
     if (!isUWP && installLeviLamina && mirrorVersion) {
       const targetLLVersion = String(
         selectedLLVersion || getLatestLLVersion(mirrorVersion),
@@ -725,6 +899,7 @@ export default function InstallPage() {
                       </Button>
                       <Button
                         onPress={handleInstall}
+                        isDisabled={!canInstall}
                         variant={"secondary"}
                         className={cn(
                           "rounded-full",
@@ -806,15 +981,28 @@ export default function InstallPage() {
                         </div>
                       )}
 
-                      {installingLL ? (
-                        lipProgress.status === "running" ? (
-                          <LipTaskProgress className="mt-1 px-1" />
-                        ) : (
-                          <InstallProgressRow
-                            className="mt-1 px-1"
-                            label={t("lip.task_console.waiting_start")}
-                          />
-                        )
+                      {installingLL || installingWineBridge || installingPendingPackage ? (
+                        <div className="mt-1 flex flex-col gap-2 px-1">
+                          {installingPendingPackage && pendingPackage && (
+                            <div className="text-xs font-medium text-muted dark:text-zinc-400">
+                              {t("downloadpage.install.pending_mod_installing", {
+                                name: pendingPackage.name,
+                              })}
+                            </div>
+                          )}
+                          {installingWineBridge && (
+                            <div className="text-xs font-medium text-muted dark:text-zinc-400">
+                              {t("downloadpage.install.wine_bridge_installing")}
+                            </div>
+                          )}
+                          {pkgProgress.status === "running" ? (
+                            <PackageTaskProgress />
+                          ) : (
+                            <InstallProgressRow
+                              label={t("catalog.task_console.waiting_start")}
+                            />
+                          )}
+                        </div>
                       ) : (
                         <InstallProgressRow
                           className="mt-1 px-1"
@@ -893,19 +1081,35 @@ export default function InstallPage() {
                       <h2 className="text-2xl font-black text-brand-700 dark:text-brand-300">
                         {t("downloadpage.install.success_title")}
                       </h2>
-                      {installingVersion && (
-                        <Chip size="sm" variant="soft" color={"accent"}>
-                          <Chip.Label className={"font-bold"}>
-                            {installingVersion}
-                          </Chip.Label>
-                        </Chip>
-                      )}
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {installingVersion && (
+                          <Chip size="sm" variant="soft" color={"accent"}>
+                            <Chip.Label className={"font-bold"}>
+                              {installingVersion}
+                            </Chip.Label>
+                          </Chip>
+                        )}
+                        {pendingPackage && pendingPackageInstalled && (
+                          <Chip size="sm" variant="soft" color={"success"}>
+                            <Chip.Label className={"font-semibold"}>
+                              {pendingPackage.name} v{pendingPackage.version}
+                            </Chip.Label>
+                          </Chip>
+                        )}
+                        {wineBridgeInstalledVersion && (
+                          <Chip size="sm" variant="soft" color={"success"}>
+                            <Chip.Label className={"font-semibold"}>
+                              LeviWineBridge v{wineBridgeInstalledVersion}
+                            </Chip.Label>
+                          </Chip>
+                        )}
+                      </div>
                       <p className="text-muted dark:text-zinc-400 text-sm mt-2 max-w-xs">
                         {t("downloadpage.install.success")}
                       </p>
                     </div>
 
-                    <div className="w-full max-w-lg mt-1">
+                    <div className="w-full max-w-lg mt-1 flex flex-col gap-3">
                       {installingTargetName && (
                         <div className="rounded-xl bg-surface-secondary/50 border border-border/50 dark:border-white/5 p-3 flex flex-col gap-1 items-center">
                           <span className="text-[10px] uppercase tracking-wider text-muted font-bold">
@@ -914,6 +1118,74 @@ export default function InstallPage() {
                           <span className="font-mono text-xs text-foreground dark:text-zinc-400 truncate w-full text-center">
                             {installingTargetName}
                           </span>
+                        </div>
+                      )}
+                      {pendingPackage && pendingPackageWarning && (
+                        <div
+                          role="alert"
+                          className="rounded-2xl border border-amber-200/60 bg-amber-50/70 dark:border-amber-900/40 dark:bg-amber-900/15 p-4 flex items-start gap-3 text-left"
+                        >
+                          <FiAlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+                              {t("downloadpage.install.pending_mod_failed_title", {
+                                name: pendingPackage.name,
+                              })}
+                            </p>
+                            <p className="text-xs font-mono break-all text-amber-700/80 dark:text-amber-300/80">
+                              {resolveInstallError(
+                                pendingPackageWarning,
+                                t,
+                                typeLabel,
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {wineBridgeWarning && (
+                        <div
+                          role="alert"
+                          className="rounded-2xl border border-amber-200/60 bg-amber-50/70 dark:border-amber-900/40 dark:bg-amber-900/15 p-4 flex items-start gap-3 text-left"
+                        >
+                          <FiAlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+                              {t("downloadpage.install.wine_bridge_failed_title")}
+                            </p>
+                            <p className="text-xs leading-5 text-amber-700/90 dark:text-amber-300/90">
+                              {t("downloadpage.install.wine_bridge_failed_body")}
+                            </p>
+                            <p className="text-xs font-mono break-all text-amber-700/80 dark:text-amber-300/80">
+                              {resolveInstallError(
+                                wineBridgeWarning,
+                                t,
+                                typeLabel,
+                              )}
+                            </p>
+                            <div className="pt-1">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onPress={() => {
+                                  if (installedFolderName) {
+                                    saveCurrentVersionName(
+                                      installedFolderName,
+                                      "install-complete",
+                                    );
+                                  }
+                                  navigate(
+                                    routeTo.modPackageFromLink({
+                                      modulePath: LEVI_WINE_BRIDGE_IDENTIFIER,
+                                    }),
+                                  );
+                                }}
+                              >
+                                {t(
+                                  "downloadpage.install.wine_bridge_open_catalog",
+                                )}
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -932,23 +1204,41 @@ export default function InstallPage() {
             >
               {failureDetails && (
                 <Card className={cn(LAYOUT.GLASS_CARD.BASE, "border-danger/30")}>
-                  <Card.Content className="space-y-3 p-5">
+                  <Card.Content className="space-y-4 p-5">
                     <div role="alert" className="space-y-2">
                       <h3 className="font-semibold text-danger">{t("audit.primary.install.failed")}</h3>
-                      <p className="text-sm text-foreground">{resolveInstallError(failureDetails, t, typeLabel)}</p>
-                      <pre className="whitespace-pre-wrap break-all text-xs text-muted select-text">{failureDetails}</pre>
+                      <p className="text-sm text-foreground">
+                        {resolveInstallError(failure.code || failureDetails, t, typeLabel)}
+                      </p>
                     </div>
+                    <ErrorDetail
+                      code={failure.code}
+                      detail={failure.code ? failure.detail : failureDetails}
+                      topic="install"
+                      guide={failure.code ? undefined : "install_failed"}
+                      channel={mirrorType === "Preview" ? "preview" : "release"}
+                    />
                     <div className="flex flex-wrap gap-2">
-                      <Button variant="secondary" size="sm" onPress={async () => {
-                        try {
-                          await Clipboard.SetText(failureDetails);
-                          toast(t("audit.primary.install.copied"), { variant: "success" });
-                        } catch {
-                          toast(t("audit.primary.install.copy_failed"), { variant: "danger" });
-                        }
-                      }}>{t("audit.primary.install.copy_details")}</Button>
-                      <Button variant="primary" size="sm" onPress={handleInstall}>{t("download_manager.actions.retry")}</Button>
+                      <Button variant="primary" size="sm" onPress={handleInstall} isDisabled={!canInstall}>{t("download_manager.actions.retry")}</Button>
                     </div>
+                  </Card.Content>
+                </Card>
+              )}
+
+              {requiresWine && wineReady !== true && (
+                <Card className={LAYOUT.GLASS_CARD.BASE}>
+                  <Card.Header className={LAYOUT.GLASS_CARD.HEADER}>
+                    <h3 className="text-lg font-medium">{t("settings.wine.setup.title")}</h3>
+                  </Card.Header>
+                  <Card.Content className="p-6">
+                    {wineReady === null ? <Spinner size="sm" aria-label={t("settings.wine.working")} /> : (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p>{t("settings.wine.managed.required")}</p>
+                        <Button variant="primary" onPress={() => navigate(ROUTES.settings, { state: { tab: "wine" } })}>
+                          {t("settings.wine.managed.open_settings")}
+                        </Button>
+                      </div>
+                    )}
                   </Card.Content>
                 </Card>
               )}
@@ -1029,7 +1319,9 @@ export default function InstallPage() {
                               Filters: [
                                 {
                                   DisplayName: "Installer Files",
-                                  Pattern: "*.msixvc;*.appx;*.msix;*.appxbundle;*.msixbundle",
+                                  Pattern: System.IsMac()
+                                    ? "*.msixvc"
+                                    : "*.msixvc;*.appx;*.msix;*.appxbundle;*.msixbundle",
                                 },
                               ],
                               AllowsMultipleSelection: false,
@@ -1064,6 +1356,7 @@ export default function InstallPage() {
                       <Switch
                         aria-label={t("downloadpage.install.levilamina_label")}
                         isSelected={installLeviLamina}
+                        isDisabled={Boolean(pendingPackage)}
                         onChange={setInstallLeviLamina}
                         className={"group"}
                       >
@@ -1074,6 +1367,14 @@ export default function InstallPage() {
                           <span></span>
                         </Switch.Content>
                       </Switch>
+                    </div>
+                  )}
+                  {pendingPackage && (
+                    <div className="p-3 rounded-2xl bg-surface/50 dark:bg-surface-secondary/10 border border-border dark:border-white/5 text-xs text-muted dark:text-zinc-400">
+                      {t("downloadpage.install.pending_mod_hint", {
+                        name: pendingPackage.name,
+                        version: pendingPackage.version,
+                      })}
                     </div>
                   )}
                   {isLeviLaminaSupported && installLeviLamina && (
@@ -1109,7 +1410,7 @@ export default function InstallPage() {
                           <Select.Value />
                           <Select.Indicator />
                         </Select.Trigger>
-                        <Select.Popover
+                        <AdaptiveSelectPopover
                           className={COMPONENT_STYLES.select.popoverContent}
                         >
                           <ListBox className={COMPONENT_STYLES.select.listbox}>
@@ -1124,8 +1425,83 @@ export default function InstallPage() {
                               </ListBox.Item>
                             ))}
                           </ListBox>
-                        </Select.Popover>
+                        </AdaptiveSelectPopover>
                       </Select>
+                    </div>
+                  )}
+                  {showWineBridgeOption && (
+                    <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-surface/50 dark:bg-surface-secondary/10 border border-border dark:border-white/5">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">
+                            {t("downloadpage.install.wine_bridge_label")}
+                          </span>
+                          <Chip
+                            size="sm"
+                            variant="soft"
+                            color="accent"
+                            className="h-5 px-1.5"
+                          >
+                            <Chip.Label className="text-[11px] font-semibold">
+                              {t(
+                                "downloadpage.install.wine_bridge_recommended",
+                              )}
+                            </Chip.Label>
+                          </Chip>
+                          {wineBridgeOption.candidate && (
+                            <span className="font-mono text-xs text-muted dark:text-zinc-400">
+                              v{wineBridgeOption.candidate.version}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted dark:text-zinc-400">
+                          {t("downloadpage.install.wine_bridge_desc")}
+                        </div>
+                        {wineBridgeOption.statusKind === "loading" && (
+                          <div className="flex items-center gap-1.5 text-xs text-muted">
+                            <Spinner size="sm" />
+                            <span>
+                              {t("downloadpage.install.wine_bridge_checking")}
+                            </span>
+                          </div>
+                        )}
+                        {wineBridgeOption.statusKind === "incompatible" && (
+                          <p className="text-xs text-amber-600 dark:text-amber-400">
+                            {t("downloadpage.install.wine_bridge_incompatible")}
+                          </p>
+                        )}
+                        {wineBridgeOption.statusKind === "unavailable" && (
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
+                            <span>
+                              {t("downloadpage.install.wine_bridge_unavailable")}
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 min-w-0 px-2 text-xs"
+                              onPress={() =>
+                                setWineBridgeReloadToken((n) => n + 1)
+                              }
+                            >
+                              {t("common.retry")}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                      <Switch
+                        aria-label={t("downloadpage.install.wine_bridge_label")}
+                        isSelected={wineBridgeOption.checked}
+                        isDisabled={wineBridgeOption.switchDisabled}
+                        onChange={setInstallWineBridge}
+                        className={"group shrink-0"}
+                      >
+                        <Switch.Content>
+                          <Switch.Control>
+                            <Switch.Thumb></Switch.Thumb>
+                          </Switch.Control>
+                          <span></span>
+                        </Switch.Content>
+                      </Switch>
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-surface/50 dark:bg-surface-secondary/10 border border-border dark:border-white/5">
@@ -1177,7 +1553,7 @@ export default function InstallPage() {
                             {inheritLabel}
                             {<FaChevronDown size={12} />}
                           </Button>
-                          <Dropdown.Popover
+                          <AdaptiveDropdownPopover
                             className={COMPONENT_STYLES.dropdown.content}
                           >
                             <Dropdown.Menu
@@ -1207,7 +1583,7 @@ export default function InstallPage() {
                                 </Dropdown.Item>
                               )}
                             </Dropdown.Menu>
-                          </Dropdown.Popover>
+                          </AdaptiveDropdownPopover>
                         </Dropdown>
                       </div>
                     </div>

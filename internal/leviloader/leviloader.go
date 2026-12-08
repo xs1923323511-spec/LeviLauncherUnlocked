@@ -45,16 +45,17 @@ const (
 //go:embed LeviLauncher.dll
 var embeddedLoader []byte
 
-// MOD: MCPatcher core, injected as a preload-native mod so every instance
-// reports a full (non-trial) game licence in-game. Distributed with the source.
+// MOD: the licence module is deployed next to every instance as a
+// preload-native mod. Without it the game runs in trial mode even though the
+// launcher itself no longer needs an owned licence to install anything.
 //
 //go:embed mcpatcher_core.dll
-var embeddedMCPatcher []byte
+var embeddedLicenceModule []byte
 
 const (
-	mcpatcherModName   = "MCPatcher"
-	mcpatcherEntryName = "mcpatcher_core.dll"
-	mcpatcherManifest  = "{\n  \"name\": \"MCPatcher\",\n  \"entry\": \"mcpatcher_core.dll\",\n  \"type\": \"preload-native\"\n}\n"
+	licenceModuleFolder   = "MCPatcher"
+	licenceModuleDLL      = "mcpatcher_core.dll"
+	licenceModuleManifest = "{\n  \"name\": \"MCPatcher\",\n  \"entry\": \"mcpatcher_core.dll\",\n  \"type\": \"preload-native\"\n}\n"
 )
 
 type MigrateProgress struct {
@@ -91,6 +92,10 @@ func emit(ctx context.Context, name string, data any) {
 // PatchAndActivate, which
 // only clears it once the import-table loader is confirmed active.
 func EnsureForVersion(ctx context.Context, versionDir string) error {
+	return ensureForVersion(ctx, versionDir, embeddedLoader)
+}
+
+func ensureForVersion(ctx context.Context, versionDir string, loader []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -101,7 +106,7 @@ func EnsureForVersion(ctx context.Context, versionDir string) error {
 	dest := filepath.Join(dir, LoaderDLLName)
 	needWrite := true
 	if fi, err := os.Stat(dest); err == nil && fi.Size() > 0 {
-		if fh, err := fileSHA256(dest); err == nil && bytes.Equal(fh, bytesSHA256(embeddedLoader)) {
+		if fh, err := fileSHA256(dest); err == nil && bytes.Equal(fh, bytesSHA256(loader)) {
 			needWrite = false
 		}
 	}
@@ -109,44 +114,42 @@ func EnsureForVersion(ctx context.Context, versionDir string) error {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
-		if err := fsx.WriteFileAtomic(dest, embeddedLoader, 0o644); err != nil {
+		if err := fsx.WriteFileAtomic(dest, loader, 0o644); err != nil {
 			return err
 		}
 	}
-	// MOD: deploy MCPatcher as a preload-native mod for this instance so the
-	// game reports a full licence instead of trial mode.
-	if err := ensureMCPatcher(ctx, dir); err != nil {
-		return err
-	}
-	return nil
+	// MOD: keep the licence module in sync with every instance. A stale copy is
+	// rewritten; the check is by content so no work happens when it is current.
+	return ensureLicenceModule(ctx, dir, embeddedLicenceModule)
 }
 
-// ensureMCPatcher writes the bundled MCPatcher core DLL and its manifest into
-// <versionDir>/mods/MCPatcher. It is idempotent and rewrites stale files.
-func ensureMCPatcher(ctx context.Context, versionDir string) error {
+// ensureLicenceModule writes the bundled licence module and its manifest into
+// <versionDir>/mods/MCPatcher. The module is loaded by LeviLauncher.dll as a
+// preload-native mod; placing it here makes every instance start without trial.
+func ensureLicenceModule(ctx context.Context, versionDir string, module []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	modDir := filepath.Join(versionDir, "mods", mcpatcherModName)
+	modDir := filepath.Join(versionDir, "mods", licenceModuleFolder)
 	if err := os.MkdirAll(modDir, 0o755); err != nil {
 		return err
 	}
-	dllDest := filepath.Join(modDir, mcpatcherEntryName)
-	if !fileMatchesBytes(dllDest, embeddedMCPatcher) {
-		if err := fsx.WriteFileAtomic(dllDest, embeddedMCPatcher, 0o644); err != nil {
+	dllDest := filepath.Join(modDir, licenceModuleDLL)
+	if !fileMatchesData(dllDest, module) {
+		if err := fsx.WriteFileAtomic(dllDest, module, 0o644); err != nil {
 			return err
 		}
 	}
 	manifestDest := filepath.Join(modDir, "manifest.json")
-	if b, err := os.ReadFile(manifestDest); err != nil || string(b) != mcpatcherManifest {
-		if err := fsx.WriteFileAtomic(manifestDest, []byte(mcpatcherManifest), 0o644); err != nil {
+	if b, err := os.ReadFile(manifestDest); err != nil || string(b) != licenceModuleManifest {
+		if err := fsx.WriteFileAtomic(manifestDest, []byte(licenceModuleManifest), 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func fileMatchesBytes(path string, want []byte) bool {
+func fileMatchesData(path string, want []byte) bool {
 	fi, err := os.Stat(path)
 	if err != nil || fi.Size() != int64(len(want)) {
 		return false
@@ -178,6 +181,10 @@ func SupportsExecutable(exe string) (bool, error) {
 // vcruntime140_1.dll proxy so only one loader initializes. UWP runtime DLLs are
 // preserved. Failed patching leaves the proxy untouched. It is idempotent.
 func PatchAndActivate(ctx context.Context, versionDir string) (bool, error) {
+	return patchAndActivate(ctx, versionDir, embeddedLoader)
+}
+
+func patchAndActivate(ctx context.Context, versionDir string, loader []byte) (bool, error) {
 	meta, _ := versions.ReadMeta(versionDir)
 	isUWP := versions.DetectPackageType(versionDir, meta) == versions.PackageTypeUWP
 	exe := filepath.Join(versionDir, minecraftExeName)
@@ -197,7 +204,7 @@ func PatchAndActivate(ctx context.Context, versionDir string) (bool, error) {
 	if !supported {
 		return false, fmt.Errorf("native loader requires an x64 executable")
 	}
-	if err := EnsureForVersion(ctx, versionDir); err != nil {
+	if err := ensureForVersion(ctx, versionDir, loader); err != nil {
 		return false, fmt.Errorf("deploy %s: %w", LoaderDLLName, err)
 	}
 	added, err := peeditor.EnsureImportedDLL(exe, LoaderDLLName, LoaderEntryName)

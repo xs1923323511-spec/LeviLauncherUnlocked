@@ -4,6 +4,12 @@
   const isEditorMinimum = scenario === 'uwp-editor-minimum';
   const state = window.__audit = { recovered: false, baseRoot: 'C:\\Fixture', scenario, processes: [{ pid: 4242, exePath: 'C:\\Fixture\\Minecraft.Windows.exe', isLauncher: true, versionName: 'UI test instance' }] };
   const sponsorParams = new URLSearchParams(location.search);
+  if (scenario.startsWith('game-signin')) {
+    window._wails = { environment: { OS: 'darwin', Arch: 'arm64' } };
+    localStorage.setItem('app.themeMode', sponsorParams.get('theme') || 'light');
+    state.openGameVerification = async (url) => { state.openedVerification = url; };
+    state.copyGameCode = async (code) => { state.copiedCode = code; };
+  }
   state.openedSponsorURLs = [];
   state.openSponsorURL = async (url) => {
     if (scenario === 'sponsor-link-error' && !state.recovered) throw new Error('Fixture: browser unavailable');
@@ -47,12 +53,63 @@
   Object.assign(state.uwpRoots, { comMojangRoot: state.uwpRoots.base, worlds: state.uwpRoots.base + '\\minecraftWorlds', resourcePacks: state.uwpRoots.base + '\\resource_packs', behaviorPacks: state.uwpRoots.base + '\\behavior_packs', skinPacks: state.uwpRoots.base + '\\skin_packs', screenshots: state.uwpRoots.base + '\\Screenshots' });
   state.call = async (name, ...args) => {
     state.calls = [...(state.calls || []), { name, args }];
+    // window.__auditOverrides (set by a test before the page loads) answers
+    // bindings with given data: { name: value }.
+    const overrides = window.__auditOverrides;
+    if (overrides && Object.prototype.hasOwnProperty.call(overrides, name)) return JSON.parse(JSON.stringify(overrides[name]));
+    if (name === 'Run') {
+      // DiagnosticsService.Run(topic, instance, channel)
+      const [topic, instance, channel] = args;
+      await new Promise(resolve => setTimeout(resolve, scenario === 'diagnostics-slow' ? 4000 : 1200));
+      const checks = {
+        launch: [
+          { id: 'instance_files', status: 'ok', params: { path: 'C:/Fixture/Instances/' + instance, version: '1.21.120.4', type: 'gdk' } },
+          { id: 'vcruntime', status: 'ok' },
+          { id: 'gameinput', status: 'ok' },
+          { id: 'gaming_services', status: 'fail', params: { reason: 'missing' } },
+          { id: 'xbox_services', status: 'warn', params: { reason: 'disabled', services: 'XblAuthManager, XblGameSave' } },
+          { id: 'developer_mode', status: 'skip', params: { reason: 'gdk' } },
+          { id: 'registration', status: 'info', params: { channel: 'release', state: 'none' } },
+          { id: 'instance_running', status: 'ok' },
+          { id: 'instance_path', status: 'ok', params: { path: 'C:/Fixture/Instances/' + instance } },
+          { id: 'appdata_link', status: 'ok' },
+          { id: 'disk_space', status: 'ok', params: { free: String(120 * 1024 ** 3), path: 'C:/Fixture' } },
+        ],
+        license: [
+          { id: 'account', status: 'ok' },
+          { id: 'license', status: 'warn', params: { release: 'not_entitled', preview: 'authorized', channel: channel || '' } },
+          { id: 'elevation', status: 'ok' },
+          { id: 'proxy', status: 'fail', params: { mode: 'manual', reason: 'unreachable', address: '127.0.0.1:7890', local: 'true' }, detail: 'dial tcp 127.0.0.1:7890: connectex: No connection could be made because the target machine actively refused it.' },
+          { id: 'clock', status: 'ok', params: { skew: '3' } },
+          { id: 'ep_microsoft_auth', status: 'ok', params: { latency: '310', http: '200' } },
+          { id: 'ep_xbox_store', status: 'ok', params: { latency: '420', http: '200' } },
+        ],
+      }[topic] || [
+        { id: 'proxy', status: 'ok', params: { mode: 'none' } },
+        { id: 'mirror', status: 'warn', params: { enabled: 'false', reason: 'github_unreachable' } },
+        { id: 'clock', status: 'ok', params: { skew: '1' } },
+        { id: 'ep_version_db', status: 'fail', params: { reason: 'timeout', latency: '8000' }, detail: 'context deadline exceeded' },
+        { id: 'ep_github', status: 'warn', params: { reason: 'slow', latency: '6100', http: '200' } },
+        { id: 'ep_github_proxy', status: 'ok', params: { proxy: 'https://gh-proxy.org/https://github.com', active: 'false', latency: '280', http: '200' } },
+        { id: 'ep_xbox_packages', status: 'ok', params: { latency: '150', http: '404' } },
+        { id: 'disk_space', status: 'warn', params: { reason: 'low', free: String(6.4 * 1024 ** 3), path: 'C:/Fixture' } },
+      ];
+      return { topic, instance, checks: scenario === 'diagnostics-clean' ? checks.map(c => ({ ...c, status: c.status === 'skip' ? 'skip' : 'ok', params: { ...c.params, reason: undefined } })) : checks, durationMs: 1200 };
+    }
+    if (name === 'IsDeveloperModeEnabled' || name === 'EnableDeveloperMode') return true;
+    if (name === 'GetGameSignInState') {
+      if (!scenario.startsWith('game-signin')) return { revision: 0, phase: 'idle' };
+      const phase = scenario === 'game-signin-failed' ? 'failed' : scenario === 'game-signin-expired' ? 'expired' : scenario === 'game-signin-success' ? 'success' : 'pending';
+      return { revision: 1, requestID: 'fixture', instance: '1.26.60.05_levi', phase, userCode: phase === 'pending' ? 'AB12CD34' : '', verificationURL: 'https://www.microsoft.com/link', expiresAt: Math.floor(Date.now()/1000)+900, errorCode: phase === 'failed' ? '80004005' : '', browserError: scenario === 'game-signin-browser-error' };
+    }
+    if (scenario.startsWith('game-signin') && /^(IsGameInputInstalled|IsGamingServicesInstalled|IsVcRuntimeInstalled)$/.test(name)) return true;
     if (scenario === 'licenses') {
       const xuid = state.licenseAccount || '101';
       if (name === 'GetLocalUserId') return xuid;
       if (name === 'GetLocalUserGamertag') return xuid === '101' ? 'License account A' : 'License account B';
       if (name === 'XUserGetState') return 0;
       if (name === 'ResetSession') return '';
+      if (/^(IsGameInputInstalled|IsGamingServicesInstalled|IsVcRuntimeInstalled)$/.test(name)) return true;
       if (name === 'SignIn') { state.licenseAccount = '202'; return ''; }
       if (name === 'CheckGameLicenses' || name === 'RefreshGameLicenses') return {
         xuid,
@@ -65,17 +122,26 @@
       if (output) output.textContent = name + ': ' + JSON.stringify(args);
     }
     await new Promise(resolve => setTimeout(resolve, 80));
-    if (scenario.startsWith('lip-progress') && name === 'GetMods') return (state.fixtureMods = state.fixtureMods || ['Fixture mod A', 'Fixture mod B', 'Fixture mod C']).map(mod => ({ name: mod, entry: mod + '.dll', version: '1.0.0', type: 'native', author: 'Fixture', folder: mod }));
-    // lip-progress-delete: only Fixture mod A is lip-managed (with a late final
+    if (scenario.startsWith('pkg-progress') && name === 'GetMods') return (state.fixtureMods = state.fixtureMods || ['Fixture mod A', 'Fixture mod B', 'Fixture mod C']).map(mod => ({ name: mod, entry: mod + '.dll', version: '1.0.0', type: 'native', author: 'Fixture', folder: mod }));
+    // pkg-progress-delete: only Fixture mod A is pkg-managed (with a late final
     // update of its task, as Wails may deliver it); the others are deleted
-    // directly, running no lip task.
-    if (scenario === 'lip-progress-delete' && name === 'DeleteMod') {
-      if (args[1] === 'Fixture mod A') { const result = await state.runLipTask('UninstallLIPPackage', args); const lateEmit = state.lipLastEmit; setTimeout(() => lateEmit('lip_task_progress', { progressId: 'task', stage: 'task', current: 1, total: 1, unit: 'packages', item: 'Fixture mod A@1.0.0', package: '', message: '', percentage: 100, done: true, indeterminate: false }), 30); state.fixtureMods = state.fixtureMods.filter(mod => mod !== args[1]); return result; }
-      state.lipPaused++; await new Promise(resolve => state.lipReleases.push(resolve)); state.fixtureMods = state.fixtureMods.filter(mod => mod !== args[1]); return '';
+    // directly, running no package task.
+    if (scenario === 'pkg-progress-delete' && name === 'DeleteMod') {
+      if (args[1] === 'Fixture mod A') { const result = await state.runPackageTask('UninstallPackage', args); const lateEmit = state.pkgLastEmit; setTimeout(() => lateEmit('package_task_progress', { progressId: 'task', stage: 'task', current: 1, total: 1, unit: 'packages', item: 'Fixture mod A@1.0.0', package: '', message: '', percentage: 100, done: true, indeterminate: false }), 30); state.fixtureMods = state.fixtureMods.filter(mod => mod !== args[1]); return result; }
+      state.pkgPaused++; await new Promise(resolve => state.pkgReleases.push(resolve)); state.fixtureMods = state.fixtureMods.filter(mod => mod !== args[1]); return '';
     }
-    if (scenario.startsWith('lip-progress') && name === 'DeleteMod') { const result = await state.runLipTask('UninstallLIPPackage', args); state.fixtureMods = state.fixtureMods.filter(mod => mod !== args[1]); return result; }
-    if (scenario.startsWith('lip-progress') && name === 'GetLIPPackageInstallStates') return (args[1] || []).map(identifierKey => { const installed = !!state.llInstalled && /levilamina/i.test(identifierKey); return { identifierKey, state: { installed, explicitInstalled: installed, installedVersion: installed ? '0.2.0' : '', error: '' } }; });
-    if (scenario.startsWith('lip-progress') && ['InstallLeviLamina', 'UninstallLeviLamina', 'InstallLIPPackage', 'UninstallLIPPackage', 'CacheClean'].includes(name)) return state.runLipTask(name, args);
+    if (scenario.startsWith('pkg-progress') && name === 'DeleteMod') { const result = await state.runPackageTask('UninstallPackage', args); state.fixtureMods = state.fixtureMods.filter(mod => mod !== args[1]); return result; }
+    if (scenario.startsWith('pkg-progress') && name === 'GetPackageInstallStates') return (args[1] || []).map(identifierKey => { const installed = !!state.llInstalled && /levilamina/i.test(identifierKey); return { identifierKey, state: { installed, explicitInstalled: installed, installedVersion: installed ? '0.2.0' : '', error: '' } }; });
+    if (scenario.startsWith('pkg-progress') && ['InstallLeviLamina', 'UninstallLeviLamina', 'InstallPackage', 'UninstallPackage', 'CacheClean'].includes(name)) return state.runPackageTask(name, args);
+    if (name === 'TakeFiles') return state.openedFiles?.shift() ?? [];
+    // Imports are recognised by extension; a path without one is a folder of packs.
+    if (name === 'ClassifyImportPaths') return (args[0] || []).map(path => {
+      const fileName = String(path).split(/[\\/]/).pop();
+      const ext = (fileName.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
+      const kinds = { mcworld: 'world', mcpack: 'pack', mcaddon: 'addon', mcmod: 'mod', zip: 'mod', toml: 'levimc', dll: 'dll' };
+      const kind = kinds[ext] || (ext ? 'unsupported' : 'pack');
+      return { path, name: fileName, kind, skin: fileName.endsWith('skin.mcpack'), err: kind === 'unsupported' ? 'ERR_UNSUPPORTED_FILE' : '' };
+    });
     if (name === 'TakeSponsorPrompt') {
       const count = Number(sponsorParams.get('count') || '100');
       const milestone = scenario.startsWith('sponsor') && count > 0 && count % 100 === 0 && !state.sponsorTaken;
@@ -85,8 +151,8 @@
     if (scenario === 'sponsor-update' && name === 'CheckUpdate') return { isUpdate: true, version: '99.0.0', body: 'Fixture update notes' };
     if (scenario === 'sponsor-check-error' && name === 'CheckUpdate') throw new Error('Fixture: update service unavailable');
     if (scenario === 'mods-import') {
-      if (name === 'OpenModFiles') return state.modFiles || ['C:\\Fixture\\example.mcmod'];
-      if (name === 'ImportModZipPath' || name === 'ImportModDllPath') {
+      if (name === 'OpenImportFiles') return state.modFiles || ['C:\\Fixture\\example.mcmod'];
+      if (name === 'ImportResource' || name === 'ImportDllMod') {
         if (state.holdImport) await new Promise(resolve => { state.releaseImport = resolve; });
         if (state.importDuplicate && !args.at(-1)) return 'ERR_DUPLICATE_FOLDER';
         return state.importError || '';
@@ -105,12 +171,11 @@
       }
     }
     if (scenario.includes('content-import')) {
-      if (name === 'OpenContentFiles') return state.importFiles || ['C:\\Fixture\\example.mcworld'];
+      if (name === 'OpenImportFiles') return state.importFiles || ['C:\\Fixture\\example.mcworld'];
       if (name === 'ListDir' && String(args[0]).endsWith('users')) {
         return ['player-one', 'player-two', 'Shared'].map(player => ({ name: player, path: args[0] + '\\' + player, isDir: true }));
       }
       if (name === 'GetUserGamertagMap') return { 'player-one': 'Preview player', 'player-two': 'Second player' };
-      if (name === 'IsMcpackSkinPackPath') return String(args[0]).endsWith('skin.mcpack');
       if (name.startsWith('Import')) {
         if (state.importError) return state.importError;
         if (state.importDuplicate && !args.at(-1)) return 'ERR_DUPLICATE_FOLDER';
@@ -147,7 +212,7 @@
         return scenario === 'uwp-registration-lost' || !registered ? 'ERR_UWP_NOT_REGISTERED: register the selected UWP instance first' : '';
       }
       if (name === 'FetchUWPVersions') { if (scenario === 'uwp-error' && !state.recovered) throw new Error('Fixture: UWP version database unavailable'); return state.uwpVersions; }
-      if (name === 'FetchHistoricalVersions') return { releaseVersions: [{ version: 'Release 1.26.0', urls: ['https://example.com/game.msixvc'] }], previewVersions: [] };
+      if (name === 'FetchHistoricalVersions') return { releaseVersions: [{ version: 'Release 1.26.0', urls: ['https://example.com/game.msixvc'] }], previewVersions: [], _source: 'https://example.com/versions.json' };
       if (name === 'GetContentRoots') {
         const meta = state.uwpMetas.find(meta => meta.name === args[0]);
         const isPreview = meta?.type === 'preview';
@@ -203,6 +268,7 @@
     if (name === 'GetLanguageNames') return [{ code: 'zh_CN', language: '简体中文' }, { code: 'en_US', language: 'English' }];
     if (name === 'GetAppVersion') return '1.0.0-preview';
     if (name === 'GetContentRoots') return { base: state.baseRoot, usersRoot: 'C:\\Fixture\\users', resourcePacks: 'C:\\Fixture\\resource_packs', behaviorPacks: 'C:\\Fixture\\behavior_packs', isIsolation: true, isPreview: false };
+    if (name === 'GetSkinPackDirectories') return [];
     if (name === 'ListDir') {
       const path = String(args[0]);
       if (path.endsWith('users')) { if (scenario === 'players-error' && !state.recovered) throw new Error('Fixture: player directory access denied'); return [{ name: 'player-one', path: path + '\\player-one', isDir: true }]; }
@@ -218,9 +284,13 @@
     if (name === 'ListMinecraftProcesses') return state.processes;
     if (name === 'KillProcess' || name === 'KillAllMinecraftProcesses') { if (scenario === 'process-error' && !state.recovered) return 'Fixture: Access is denied'; state.processes = []; return ''; }
     if (name === 'CheckUpdate') return { isUpdate: false };
-    if (name === 'GetLipGithubProxy') return state.lipGithubProxy || 'https://gh-proxy.org/https://github.com';
-    if (name === 'SetLipGithubProxy') { state.lipGithubProxy = args[0] || 'https://gh-proxy.org/https://github.com'; return ''; }
-    if ((scenario.startsWith('catalog') || scenario.startsWith('lip-progress')) && name === 'FetchLeviLaminaVersionDB') return { '1.21.0': ['0.1.0', '0.2.0'] };
+    if (name === 'GetGithubProxy') return state.pkgGithubProxy || 'https://gh-proxy.org/https://github.com';
+    if (name === 'SetGithubProxy') { state.pkgGithubProxy = args[0] || 'https://gh-proxy.org/https://github.com'; return ''; }
+    if ((scenario.startsWith('catalog') || scenario.startsWith('pkg-progress')) && name === 'FetchLeviLaminaVersionDB') {
+      // llVersions=N lists N LeviLamina versions, to check long selects.
+      const count = Number(new URLSearchParams(location.search).get('llVersions')) || 0;
+      return { '1.21.0': count ? Array.from({ length: count }, (_, i) => `0.${i}.0`) : ['0.1.0', '0.2.0'] };
+    }
     if (scenario.startsWith('catalog') && name === 'GetCurseForgeGameVersions') return [{ id: 1, name: '1.21.0' }, { id: 2, name: '1.20.0' }];
     if (scenario.startsWith('catalog') && name === 'GetCurseForgeCategories') return [];
     if (scenario.startsWith('catalog') && name === 'SearchCurseForgeMods') {
@@ -229,6 +299,41 @@
       return { data: matches.slice(index, index + pageSize).map(pkg => ({ id: Number(pkg.identifier.split('-').pop()), name: pkg.name, summary: pkg.description, authors: [{ name: pkg.author }], logo: { thumbnailUrl: '/src/assets/images/LeviLamina.png', url: '/src/assets/images/LeviLamina.png' }, downloadCount: pkg.stars, dateModified: pkg.updated, dateCreated: pkg.updated, categories: [], latestFiles: [], latestFilesIndexes: [] })), pagination: { index, pageSize, totalCount: matches.length } };
     }
     if (name === 'ListVersionMetas') return scenario === 'no-instances' ? [] : [{ name: 'UI test instance', gameVersion: '1.21.0', type: 'Release', enableIsolation: true }];
+    // managed-content: packages the package manager installed (one the
+    // catalogue describes, one CurseForge describes, one no market has)
+    // next to content imported by hand.
+    if (scenario === 'managed-content') {
+      const packs = 'C:/Fixture/resource_packs';
+      const logo = '/src/assets/images/LeviLamina.png';
+      if (name === 'GetInstalledPackageStates') return [
+        { identifierKey: 'github.com/Fixture/ManagedMod', state: { identifier: 'github.com/Fixture/ManagedMod', installed: true, explicitInstalled: true, installedVersion: '1.2.0', name: 'Managed mod (file)', folders: ['ManagedMod'], content: [{ kind: 'resource', path: packs + '/managed-pack' }] } },
+        { identifierKey: 'curseforge.com/4242', state: { identifier: 'curseforge.com/4242', installed: true, explicitInstalled: true, installedVersion: '7000.0.0', name: 'Fixture addon', content: [{ kind: 'resource', path: packs + '/cf-pack' }] } },
+        { identifierKey: 'example.com/me/local', state: { identifier: 'example.com/me/local', installed: true, explicitInstalled: false, installedVersion: '0.1.0', name: 'Local package', description: 'Installed from a local package file.', tags: ['local'], content: [{ kind: 'resource', path: packs + '/local-pack' }] } },
+      ];
+      if (name === 'GetResourceMetas') {
+        state.resourceMetaCalls = (state.resourceMetaCalls || []).concat([args]);
+        return [
+          { id: 'github.com/Fixture/ManagedMod', source: 'catalog', name: 'Managed Mod', summary: 'A mod the catalogue describes.', author: 'Fixture', authorUrl: 'https://github.com/Fixture', logo, tags: ['utility'], stars: 42, downloads: 0, updated: '2026-01-02', created: '', license: 'MIT', projectUrl: 'https://github.com/Fixture/ManagedMod', sourceUrl: 'https://github.com/Fixture/ManagedMod', issuesUrl: '', websiteUrl: '' },
+          { id: 'curseforge.com/4242', source: 'curseforge', name: 'Fixture CF Addon', summary: 'An addon CurseForge describes.', author: 'CF maker', authorUrl: '', logo, tags: ['Magic'], stars: 0, downloads: 12345, updated: '2026-02-03T00:00:00Z', created: '', license: '', projectUrl: 'https://www.curseforge.com/minecraft-bedrock/addons/fixture', sourceUrl: '', issuesUrl: '', websiteUrl: '' },
+        ].filter(m => (args[0] || []).includes(m.id));
+      }
+      if (name === 'GetMods') return [
+        { name: 'ManagedModDll', entry: 'ManagedMod.dll', version: '1.2.0', type: 'native', author: 'Fixture', folder: 'ManagedMod' },
+        { name: 'Hand mod', entry: 'hand.dll', version: '0.1.0', type: 'native', author: 'Someone', folder: 'HandMod' },
+      ];
+      if (name === 'ListPackDetailsForVersion' && args[2] === 6) return [
+        { name: 'Managed pack', path: packs + '/managed-pack', description: 'Its own description.', version: '1.2.0', modTime: 1700000000 },
+        { name: 'CF pack', path: packs + '/cf-pack', description: '', version: '1.0.0', modTime: 1700000000 },
+        { name: 'Local pack', path: packs + '/local-pack', description: '', version: '0.1.0', modTime: 1700000000 },
+        { name: 'Hand pack', path: packs + '/hand-pack', description: 'Imported by hand.', version: '2.0.0', modTime: 1700000000 },
+      ];
+      if (name === 'GetCurseForgeModsByIDs') return { data: [{ id: 4242, name: 'Fixture CF Addon', summary: 'An addon CurseForge describes.', authors: [{ id: 1, name: 'CF maker', url: 'https://www.curseforge.com/members/cf-maker' }], logo: { thumbnailUrl: logo, url: logo }, downloadCount: 12345, dateModified: '2026-02-03T00:00:00Z', dateCreated: '2025-01-01T00:00:00Z', categories: [], links: { websiteUrl: 'https://www.curseforge.com/minecraft-bedrock/addons/fixture', sourceUrl: 'https://github.com/Fixture/CFAddon', issuesUrl: '' }, latestFiles: [], latestFilesIndexes: [] }] };
+      if (name === 'GetCurseForgeModDescription') return { data: '<p id="cf-description">Described on CurseForge.<scr' + 'ipt>window.__audit.descriptionScriptRan = true</scr' + 'ipt><img src="x" onerror="window.__audit.descriptionScriptRan = true"></p>' };
+      if (name === 'GetCurseForgeModFiles') return { data: [] };
+      if (name === 'GetCurseForgeFileGroups') return {};
+      if (name === 'GetPackageReadme') return '# Fixture README\n\nRead from the GitHub repository.';
+      if (name === 'GetPackInfo') return { name: 'Hand pack', description: 'Imported by hand.', version: '2.0.0', minEngineVersion: '1.20.0', iconDataUrl: '', uuid: 'hand-pack-uuid', path: args[0] };
+    }
     if (name === 'ListPacksForVersion' && scenario === 'resource-packs') return Array.from({ length: 24 }, (_, index) => ({ name: 'Resource pack ' + String(index + 1).padStart(2, '0'), path: 'C:/Fixture/resource_packs/pack-' + (index + 1), manifest: { pack_type: 6, name: 'Resource pack ' + String(index + 1).padStart(2, '0'), description: 'A sample resource pack.', identity: { version: { major: 1, minor: 0, patch: 0 } } } }));
     if (name === 'ListPackDetailsForVersion' && scenario === 'resource-packs' && args[2] === 6) return Array.from({ length: 24 }, (_, index) => ({
       name: 'Resource pack ' + String(index + 1).padStart(2, '0'), path: 'C:/Fixture/resource_packs/pack-' + (index + 1),
@@ -242,14 +347,14 @@
     if (name.startsWith('Is') || name.startsWith('Can') || name.startsWith('GetEnable') || name.startsWith('GetDisable')) return false;
     return '';
   };
-  // lip-progress scenarios replay measured lip task events. Each task stops at
-  // its pauses until the test calls window.__audit.lipContinue(), which resumes
-  // the oldest paused task; with state.lipFail set, the task fails after its
+  // pkg-progress scenarios replay measured package task events. Each task stops at
+  // its pauses until the test calls window.__audit.pkgContinue(), which resumes
+  // the oldest paused task; with state.pkgFail set, the task fails after its
   // last pause.
-  state.lipPaused = 0;
-  state.lipReleases = [];
-  state.lipContinue = () => { const release = state.lipReleases.shift(); if (release) release(); };
-  state.runLipTask = async (name, args) => {
+  state.pkgPaused = 0;
+  state.pkgReleases = [];
+  state.pkgContinue = () => { const release = state.pkgReleases.shift(); if (release) release(); };
+  state.runPackageTask = async (name, args) => {
     const ll = 'github.com/LiteLDev/LeviLamina';
     const plans = {
       InstallLeviLamina: {
@@ -276,7 +381,7 @@
           { progressId: 'sc-1', stage: 'scripts', current: 3, total: 3, unit: 'commands', done: true },
           { progressId: 'task', stage: 'task', current: 2, total: 2, unit: 'packages', done: true }]]
       },
-      UninstallLIPPackage: {
+      UninstallPackage: {
         method: 'Uninstall', target: args[0], packages: [String(args[1] || '')], phases: [
           [{ progressId: 'task', stage: 'task', current: 0, total: 1, unit: 'packages', item: String(args[1] || '') + '@1.0.0' },
           { progressId: 'rm-1', stage: 'remove', package: String(args[1] || '') + '@1.0.0', current: 30, total: 120, unit: 'files', item: 'mods/' + String(args[1] || '') + '/' + String(args[1] || '') + '.dll' }],
@@ -290,28 +395,28 @@
       },
     };
     const plan = plans[name] || { method: 'Install', target: args[0], packages: [String(args[1] || '')], phases: [[{ progressId: 'task', stage: 'task', current: 1, total: 1, unit: 'packages', done: true }]] };
-    const taskId = 'lip-fixture-' + (state.lipTaskSeq = (state.lipTaskSeq || 0) + 1);
+    const taskId = 'pkg-fixture-' + (state.pkgTaskSeq = (state.pkgTaskSeq || 0) + 1);
     const base = () => ({ taskId, method: plan.method, target: plan.target, packages: plan.packages, timestamp: Date.now() });
     const emit = (event, data) => window._wails.dispatchWailsEvent({ name: event, data: { ...base(), ...data } });
-    state.lipLastEmit = emit;
-    emit('lip_task_started', {});
-    emit('lip_task_log', { level: 'info', message: 'Fixture task ' + plan.method, raw: '' });
+    state.pkgLastEmit = emit;
+    emit('package_task_started', {});
+    emit('package_task_log', { level: 'info', message: 'Fixture task ' + plan.method, raw: '' });
     for (const [index, phase] of plan.phases.entries()) {
-      for (const update of phase) emit('lip_task_progress', { message: '', percentage: update.total > 0 ? update.current * 100 / update.total : 0, package: '', item: '', done: false, indeterminate: false, ...update });
+      for (const update of phase) emit('package_task_progress', { message: '', percentage: update.total > 0 ? update.current * 100 / update.total : 0, package: '', item: '', done: false, indeterminate: false, ...update });
       if (index < plan.phases.length - 1) {
-        state.lipPaused++;
-        await new Promise(resolve => { state.lipReleases.push(resolve); });
+        state.pkgPaused++;
+        await new Promise(resolve => { state.pkgReleases.push(resolve); });
       }
     }
-    if (state.lipFail) {
+    if (state.pkgFail) {
       const error = 'Fixture: failed to remove plugins/LeviLamina (file in use)';
-      emit('lip_task_log', { level: 'error', message: error, raw: error });
-      emit('lip_task_finished', { success: false, error, stderr: '', durationMs: 1 });
-      return 'ERR_LIP_PACKAGE_UNINSTALL_FAILED';
+      emit('package_task_log', { level: 'error', message: error, raw: error });
+      emit('package_task_finished', { success: false, error, stderr: '', durationMs: 1 });
+      return 'ERR_PKG_UNINSTALL_FAILED';
     }
     if (name === 'InstallLeviLamina') state.llInstalled = true;
     if (name === 'UninstallLeviLamina') state.llInstalled = false;
-    emit('lip_task_finished', { success: true, error: '', stderr: '', durationMs: 1 });
+    emit('package_task_finished', { success: true, error: '', stderr: '', durationMs: 1 });
     return '';
   };
   state.downloads = scenario === 'uwp-downloads' ? {
@@ -322,5 +427,5 @@
     'C:\\Fixture\\installers\\retry.msixvc': { dest: 'C:\\Fixture\\installers\\retry.msixvc', fileName: 'retry.msixvc', status: 'error', error: 'Fixture: network unavailable', speed: 0, progress: null, url: 'https://example.com/game.msixvc', md5sum: 'fixture-checksum', installer: { version: '1.21.1', type: 'Release', isLeviLaminaSupported: false } },
     'active.msixvc': { dest: 'active.msixvc', fileName: 'active.msixvc', status: 'started', error: '', speed: 1024, progress: { downloaded: 512, total: 4096 } }
   } : {};
-  document.addEventListener('DOMContentLoaded', () => { const panel = document.createElement('aside'); panel.style.cssText = 'position:fixed;bottom:0;right:0;z-index:20000;background:#fff;color:#111;border:1px solid #777;padding:4px;font:12px sans-serif;max-width:420px'; panel.innerHTML = '<b>UI 预览 · 模拟接口，不执行系统操作</b> <button id="audit-recover">恢复模拟接口</button><output id="audit-calls" style="display:block;overflow-wrap:anywhere"></output>'; document.body.append(panel); panel.querySelector('button').onclick = () => { state.recovered = true; document.getElementById('audit-calls').textContent = '模拟接口已恢复'; }; });
+  document.addEventListener('DOMContentLoaded', () => { const panel = document.createElement('aside'); panel.style.cssText = 'position:fixed;bottom:0;right:0;z-index:20000;background:#fff;color:#111;border:1px solid #777;padding:4px;font:12px sans-serif;max-width:420px'; if (scenario.startsWith('game-signin')) { panel.style.right = 'auto'; panel.style.left = '0'; } panel.innerHTML = '<b>UI 预览 · 模拟接口，不执行系统操作</b> <button id="audit-recover">恢复模拟接口</button><output id="audit-calls" style="display:block;overflow-wrap:anywhere"></output>'; document.body.append(panel); panel.querySelector('button').onclick = () => { state.recovered = true; document.getElementById('audit-calls').textContent = '模拟接口已恢复'; }; });
 })();

@@ -412,11 +412,64 @@ func ImportZipToMods(mcname string, data []byte, overwrite bool) string {
 	return replaceImportedMod(stagingRoot, targetRoot, overwrite)
 }
 
+// ValidateModArchive checks that an archive is a mod package: it has a
+// complete mod manifest whose entry file it holds. It returns the manifest's
+// directory in the archive and the manifest, or an error code.
+func ValidateModArchive(zr *zip.Reader) (string, types.ModManifestJson, string) {
+	return validateModArchive(zr)
+}
+
+// ArchiveLooksLikeMod reports whether any manifest.json in an archive is a
+// mod manifest, complete or not: it sets entry or type at its top level,
+// which a resource or behavior pack manifest never does.
+func ArchiveLooksLikeMod(zr *zip.Reader) bool {
+	for _, file := range zr.File {
+		normalized, valid := normalizeModArchivePath(file.Name)
+		if !valid || normalized == "" || file.FileInfo().IsDir() {
+			continue
+		}
+		if !strings.EqualFold(path.Base(normalized), "manifest.json") {
+			continue
+		}
+		rc, err := file.Open()
+		if err != nil {
+			continue
+		}
+		content, readErr := io.ReadAll(io.LimitReader(rc, maxModManifestSize+1))
+		_ = rc.Close()
+		if readErr != nil || len(content) > maxModManifestSize {
+			continue
+		}
+		var candidate types.ModManifestJson
+		if err := json.Unmarshal(utils.JsonCompatBytes(content), &candidate); err != nil {
+			continue
+		}
+		if strings.TrimSpace(candidate.Entry) != "" || strings.TrimSpace(candidate.Type) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// maxModManifestSize caps how much of each manifest.json is read while
+// looking for the mod manifest.
+const maxModManifestSize = 1 << 20
+
 func validateModArchive(zr *zip.Reader) (string, types.ModManifestJson, string) {
 	manifestDir := ""
 	var manifest types.ModManifestJson
 	manifestFound := false
+	chosen := false
+	chosenDepth := 0
+	brokenDepth := -1
+	var entryPath string
 
+	// An archive may bundle resource or behavior packs that ship their own
+	// manifest.json alongside the mod manifest. Consider every manifest.json
+	// and pick the shallowest one that is a complete mod manifest; ties keep
+	// zip order. A manifest that looks like a mod manifest (it sets entry or
+	// type) but is incomplete is not skipped: if it is shallower than the pick,
+	// the import fails instead of silently installing a nested mod.
 	for _, file := range zr.File {
 		normalized, valid := normalizeModArchivePath(file.Name)
 		if !valid {
@@ -430,42 +483,65 @@ func validateModArchive(zr *zip.Reader) (string, types.ModManifestJson, string) 
 		}
 
 		manifestFound = true
-		manifestDir = path.Dir(normalized)
-		if manifestDir == "." {
-			manifestDir = ""
+		dir := path.Dir(normalized)
+		if dir == "." {
+			dir = ""
+		}
+		depth := strings.Count(normalized, "/")
+		if chosen && depth >= chosenDepth {
+			continue
 		}
 		rc, err := file.Open()
 		if err != nil {
 			return "", manifest, "ERR_READ_ZIP_ENTRY"
 		}
-		content, readErr := io.ReadAll(rc)
+		content, readErr := io.ReadAll(io.LimitReader(rc, maxModManifestSize+1))
 		closeErr := rc.Close()
 		if readErr != nil || closeErr != nil {
 			return "", manifest, "ERR_READ_ZIP_ENTRY"
 		}
-		if err := json.Unmarshal(utils.JsonCompatBytes(content), &manifest); err != nil {
-			return "", manifest, "ERR_INVALID_MANIFEST"
+		if len(content) > maxModManifestSize {
+			continue
 		}
-		break
+		var candidate types.ModManifestJson
+		if err := json.Unmarshal(utils.JsonCompatBytes(content), &candidate); err != nil {
+			continue
+		}
+		if strings.TrimSpace(candidate.Name) == "" ||
+			strings.TrimSpace(candidate.Entry) == "" ||
+			strings.TrimSpace(candidate.Version) == "" ||
+			strings.TrimSpace(candidate.Type) == "" {
+			if strings.TrimSpace(candidate.Entry) != "" || strings.TrimSpace(candidate.Type) != "" {
+				if brokenDepth < 0 || depth < brokenDepth {
+					brokenDepth = depth
+				}
+			}
+			continue
+		}
+		candidateEntry, valid := normalizeModArchivePath(candidate.Entry)
+		if !valid || candidateEntry == "" {
+			if brokenDepth < 0 || depth < brokenDepth {
+				brokenDepth = depth
+			}
+			continue
+		}
+		chosen = true
+		chosenDepth = depth
+		manifestDir = dir
+		manifest = candidate
+		entryPath = candidateEntry
 	}
 
 	if !manifestFound {
 		return "", manifest, "ERR_MANIFEST_NOT_FOUND"
 	}
-	if strings.TrimSpace(manifest.Name) == "" ||
-		strings.TrimSpace(manifest.Entry) == "" ||
-		strings.TrimSpace(manifest.Version) == "" ||
-		strings.TrimSpace(manifest.Type) == "" {
+	if !chosen || (brokenDepth >= 0 && brokenDepth < chosenDepth) {
 		return "", manifest, "ERR_INVALID_MANIFEST"
 	}
 	if manifestDir == "" && !isSafeModFolderName(manifest.Name) {
 		return "", manifest, "ERR_INVALID_MANIFEST"
 	}
 
-	entryPath, valid := normalizeModArchivePath(manifest.Entry)
-	if !valid || entryPath == "" {
-		return "", manifest, "ERR_INVALID_MANIFEST"
-	}
 	manifestCount := 0
 	entryFound := false
 	for _, file := range zr.File {
@@ -529,6 +605,24 @@ func modArchiveRelativePath(name string, manifestDir string) (string, bool, bool
 	return strings.TrimPrefix(normalized, prefix), true, true
 }
 
+// ModDir returns the directory of an installed mod of an instance, and false
+// when the instance or the folder is not a name of one that is there.
+func ModDir(instance string, folder string) (string, bool) {
+	name := strings.TrimSpace(instance)
+	if !isSafeModFolderName(name) || !isSafeModFolderName(folder) || fsx.IsTempName(folder) {
+		return "", false
+	}
+	vroot, err := apppath.InstancesDir()
+	if err != nil || strings.TrimSpace(vroot) == "" {
+		return "", false
+	}
+	dir := filepath.Join(vroot, name, "mods", folder)
+	if !utils.DirExists(dir) {
+		return "", false
+	}
+	return dir, true
+}
+
 func isSafeModFolderName(name string) bool {
 	trimmed := strings.TrimSpace(name)
 	return trimmed != "" &&
@@ -576,6 +670,13 @@ func replaceImportedMod(stagingRoot string, targetRoot string, overwrite bool) s
 }
 
 func ImportDllToMods(mcname string, dllFileName string, data []byte, modName string, modType string, version string, overwrite bool) string {
+	return ImportDllToModsWithManifest(mcname, dllFileName, data, types.ModManifestJson{Name: modName, Type: modType, Version: version}, overwrite)
+}
+
+// ImportDllToModsWithManifest adds a single .dll as a mod whose manifest the
+// user filled in. The entry is always the .dll file name; a blank name, type
+// or version takes the file name, preload-native and 0.0.0.
+func ImportDllToModsWithManifest(mcname string, dllFileName string, data []byte, manifest types.ModManifestJson, overwrite bool) string {
 	name := strings.TrimSpace(mcname)
 	if name == "" {
 		return "ERR_INVALID_NAME"
@@ -592,18 +693,20 @@ func ImportDllToMods(mcname string, dllFileName string, data []byte, modName str
 		}
 	}
 	base := strings.TrimSuffix(filepath.Base(strings.TrimSpace(dllFileName)), filepath.Ext(dllFileName))
-	finalName := strings.TrimSpace(modName)
+	finalName := strings.TrimSpace(manifest.Name)
 	if finalName == "" {
 		finalName = base
 	}
 	// The name is one folder under mods: never a path that leaves it.
-	if finalName == "" || finalName == "." || finalName == ".." || strings.ContainsAny(finalName, `/\:`) {
+	if !isSafeModFolderName(finalName) {
 		return "ERR_INVALID_NAME"
 	}
-	if strings.TrimSpace(modType) == "" {
+	modType := strings.TrimSpace(manifest.Type)
+	if modType == "" {
 		modType = "preload-native"
 	}
-	if strings.TrimSpace(version) == "" {
+	version := strings.TrimSpace(manifest.Version)
+	if version == "" {
 		version = "0.0.0"
 	}
 	targetRoot := filepath.Join(modsDir, finalName)
@@ -620,8 +723,14 @@ func ImportDllToMods(mcname string, dllFileName string, data []byte, modName str
 		return "ERR_WRITE_FILE"
 	}
 
-	manifest := types.ModManifestJson{Name: finalName, Entry: filepath.Base(dllFileName), Version: version, Type: modType}
-	mbytes, _ := json.MarshalIndent(manifest, "", "  ")
+	written := types.ModManifestJson{
+		Name:    finalName,
+		Entry:   filepath.Base(dllFileName),
+		Version: version,
+		Type:    modType,
+		Author:  strings.TrimSpace(manifest.Author),
+	}
+	mbytes, _ := json.MarshalIndent(written, "", "  ")
 	mpath := filepath.Join(targetRoot, "manifest.json")
 	if me := fsx.WriteFileAtomic(mpath, mbytes, 0o644); me != nil {
 		return "ERR_WRITE_FILE"

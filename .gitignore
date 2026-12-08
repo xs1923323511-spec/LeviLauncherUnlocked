@@ -1,60 +1,58 @@
-# LeviLauncherUnlocked
+# If you prefer the allow list template instead of the deny list, see community template:
+# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
+#
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.so
+*.dylib
 
-# ---------------------------------------------------------------------------
-# Build artifacts are NOT stored in git.
-# Prebuilt binaries are published on the GitHub Releases page instead, so the
-# repository stays small across versions (1.1.0, 1.2.0, ...).
-# ---------------------------------------------------------------------------
-/bin/
-/Releases/
-
-# Generated per-build frontend output. Regenerate with:
-#   wails3 generate bindings -f "-tags production" -clean=true
-#   cd frontend && npm ci && npm run build
-frontend/dist/
-frontend/bindings/
-
-# Dependency / build caches
-node_modules/
-.task/
-__pycache__/
-
-# Go build outputs
+# Test binary, built with `go test -c`
 *.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
 *.out
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# Go workspace file
 go.work
 
-# Nested build dirs produced by wails/task
 build/bin
 build/versions
+# `wails3 update build-assets` regenerates these on every build; the launcher targets Windows.
 build/darwin/
 build/ios/
 build/linux/
 logs
-
-# Generated per-build assets
-build/windows/nsis/wails_tools.nsh
-build/windows/wails.exe.manifest
-
-# Native sources are tracked; compiled intermediates are not
+bin
 /native/*
 !/native/levilauncher/
+!/native/macos/
+# Built from native/levilauncher by `task common:build:native` and embedded with go:embed.
+/internal/leviloader/LeviLauncher.dll
+nda
 
-# The two DLLs under internal/leviloader ARE tracked on purpose:
-# LeviLauncher.dll (native loader) and mcpatcher_core.dll (MCPatcher 4.1)
-# are required by go:embed to build from source.
-
-# Editors / OS
 .idea
+.task
 .vscode
-/.vs
+
 .claude
 .cursor
 .windsurf
 .agent
 .trae
 .kiro
+
 .env
-*.exe~
-.DS_Store
-Thumbs.db
+
+__pycache__/
+node_modules/
+/.vs
+*.dll
+!/internal/gameruntime/compat/*.dll
+.gitignore
+build/windows/nsis/wails_tools.nsh
+build/windows/wails.exe.manifest
+build/windows/info.json

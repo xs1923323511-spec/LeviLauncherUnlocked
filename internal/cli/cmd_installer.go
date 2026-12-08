@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,13 +19,13 @@ import (
 	"github.com/liteldev/LeviLauncher/internal/downloader"
 	"github.com/liteldev/LeviLauncher/internal/gdkversions"
 	"github.com/liteldev/LeviLauncher/internal/httpx"
-	"github.com/liteldev/LeviLauncher/internal/lip"
 	"github.com/liteldev/LeviLauncher/internal/mcservice"
+	"github.com/liteldev/LeviLauncher/internal/nativeinstall"
+	"github.com/liteldev/LeviLauncher/internal/pkgmgr"
 	"github.com/liteldev/LeviLauncher/internal/utils"
 	"github.com/liteldev/LeviLauncher/internal/uwpdownload"
 	"github.com/liteldev/LeviLauncher/internal/versions"
 	"github.com/liteldev/LeviLauncher/internal/xbox"
-	"golang.org/x/sys/windows"
 )
 
 // This file holds the "installer" commands and the backend plumbing shared
@@ -34,6 +36,7 @@ import (
 
 // gameInstallBackend is every backend call the game-install commands make.
 type gameInstallBackend struct {
+	isDarwin bool
 	// Catalogue and downloads.
 	fetchGDK      func(ctx context.Context) gdkversions.Catalog
 	loadUWP       func() ([]uwpdownload.Version, error)
@@ -64,7 +67,7 @@ type gameInstallBackend struct {
 	fetchLoaderDB   func(ctx context.Context) (map[string][]string, error)
 	installLoader   func(ctx context.Context, gameVersion, name, version string) string
 	uninstallLoader func(ctx context.Context, name string) string
-	loaderStates    func(ctx context.Context, dir string) (map[string]lip.PackageInstallState, error)
+	loaderStates    func(ctx context.Context, dir string) (map[string]pkgmgr.PackageInstallState, error)
 }
 
 // gi is the game-install backend; tests replace it.
@@ -73,6 +76,7 @@ var gi = realGameInstallBackend()
 func realGameInstallBackend() gameInstallBackend {
 	gdkClient := gdkversions.NewClient(httpx.NewClient(5*time.Second), xbox.GetPackageUpdateAuthorization)
 	return gameInstallBackend{
+		isDarwin: runtime.GOOS == "darwin",
 		fetchGDK: func(ctx context.Context) gdkversions.Catalog {
 			return gdkClient.Fetch(ctx, utils.IsMirrorEnabled(), apppath.GDKPendingVersionsPath())
 		},
@@ -96,8 +100,15 @@ func realGameInstallBackend() gameInstallBackend {
 			return utils.FileExists(filepath.Join(apppath.AccountsDir(), "wam-account.dpapi"))
 		},
 		licenceState: func(ctx context.Context, channel string) string {
-			// MOD: always report a licensed state (license check bypassed)
-			return "authorized"
+			id, err := xbox.GetLocalUserId()
+			if err != nil {
+				return "error"
+			}
+			l := nativeinstall.CheckGameLicenses(ctx, apppath.AccountsDir(), strconv.FormatUint(id, 10))
+			if catalog.NormalizeChannel(channel) == catalog.ChannelPreview {
+				return l.Preview
+			}
+			return l.Release
 		},
 		validateName: mcservice.ValidateVersionFolderName,
 		extractMsixvc: func(ctx context.Context, path, name string) string {
@@ -116,7 +127,7 @@ func realGameInstallBackend() gameInstallBackend {
 			return mcservice.SaveVersionMeta(name, gameVersion, channel, isolation, false, false, "", "")
 		},
 		inheritable:      mcservice.ListInheritableVersionNames,
-		systemDataDir:    utils.GetMinecraftGDKDataPath,
+		systemDataDir:    mcservice.GetMinecraftGDKDataPath,
 		copyFromSystem:   mcservice.CopyVersionDataFromGDK,
 		copyFromInstance: mcservice.CopyVersionDataFromVersion,
 		deleteInstance:   mcservice.DeleteVersionFolder,
@@ -140,7 +151,7 @@ func realGameInstallBackend() gameInstallBackend {
 		},
 		installLoader:   mcservice.InstallLeviLamina,
 		uninstallLoader: mcservice.UninstallLeviLamina,
-		loaderStates:    lip.ListPackageStates,
+		loaderStates:    pkgmgr.ListPackageStates,
 	}
 }
 
@@ -209,14 +220,14 @@ func init() {
 		"ERR_FETCH_LL_DB": {Exit: ExitNetwork, Message: "cannot download the LeviLamina version list"},
 		"ERR_LL_NOT_SUPPORTED": {Exit: ExitUsage, Message: "LeviLamina does not support this game version",
 			Hint: ProgramName + " installer search --loader"},
-		"ERR_LL_VERSION_UNSUPPORTED":  {Exit: ExitNotFound, Message: "this LeviLamina version does not support the game version"},
-		"ERR_INVALID_VERSION_FORMAT":  {Exit: ExitUsage, Message: "the instance's game version is not known"},
-		"ERR_UWP_UNSUPPORTED_FEATURE": {Exit: ExitConflict, Message: "LeviLamina needs a GDK instance; UWP instances are not supported"},
-		"ERR_LIP_INSTALL_FAILED":      {Exit: ExitFailure, Message: "installing LeviLamina failed", Hint: "run with -v for the package manager's log"},
-		"ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS": {Exit: ExitConflict,
+		"ERR_LL_VERSION_UNSUPPORTED":    {Exit: ExitNotFound, Message: "this LeviLamina version does not support the game version"},
+		"ERR_INVALID_VERSION_FORMAT":    {Exit: ExitUsage, Message: "the instance's game version is not known"},
+		"ERR_UWP_UNSUPPORTED_FEATURE":   {Exit: ExitConflict, Message: "LeviLamina needs a GDK instance; UWP instances are not supported"},
+		"ERR_LEVILAMINA_INSTALL_FAILED": {Exit: ExitFailure, Message: "installing LeviLamina failed", Hint: "run with -v for the package manager's log"},
+		"ERR_PKG_REQUIRED_BY_DEPENDENTS": {Exit: ExitConflict,
 			Message: "LeviLamina is required by installed mods and cannot be removed on its own"},
-		"ERR_LIP_PACKAGE_UNINSTALL_FAILED": {Exit: ExitFailure, Message: "removing LeviLamina failed", Hint: "run with -v for the package manager's log"},
-		"ERR_TARGET_NOT_FOUND":             {Exit: ExitNotFound, Message: "the instance folder was not found"},
+		"ERR_PKG_UNINSTALL_FAILED": {Exit: ExitFailure, Message: "removing LeviLamina failed", Hint: "run with -v for the package manager's log"},
+		"ERR_TARGET_NOT_FOUND":     {Exit: ExitNotFound, Message: "the instance folder was not found"},
 	})
 }
 
@@ -281,8 +292,25 @@ func giChannelsAndType(c *Ctx) ([]string, string, error) {
 	return channels, typ, nil
 }
 
+// giInstallType limits installable builds on macOS. Local installer
+// management can still list and remove any files left in the cache.
+func giInstallType(channels []string, typ string) (string, error) {
+	if !gi.isDarwin {
+		return typ, nil
+	}
+	if typ == catalog.TypeUWP || containsFold(channels, catalog.ChannelBeta) {
+		return "", Errorf(ExitUsage, "ERR_UWP_UNSUPPORTED_ON_HOST", "UWP and beta builds are available on Windows only").
+			WithHint("select a GDK release or preview build")
+	}
+	return catalog.TypeGDK, nil
+}
+
 // giResolveBuild resolves a version spec against the catalogue.
 func giResolveBuild(c *Ctx, spec string, channels []string, typ string) (catalog.Build, error) {
+	typ, err := giInstallType(channels, typ)
+	if err != nil {
+		return catalog.Build{}, err
+	}
 	spec = strings.TrimSpace(spec)
 	if !catalog.ValidSpec(spec) {
 		return catalog.Build{}, UsageError("%q is not a Minecraft version", spec).
@@ -293,6 +321,9 @@ func giResolveBuild(c *Ctx, spec string, channels []string, typ string) (catalog
 		return catalog.Build{}, err
 	}
 	if loaded.GDKMissing && typ != catalog.TypeUWP {
+		if gi.isDarwin {
+			return catalog.Build{}, Backend("ERR_CATALOG_UNAVAILABLE")
+		}
 		return catalog.Build{}, Errorf(ExitNetwork, "ERR_CATALOG_UNAVAILABLE", "the GDK build catalogue is unreachable").
 			WithHint("check the network connection and try again, or pass --type uwp")
 	}
@@ -541,7 +572,7 @@ func giDownloadError(name string, err error) *Error {
 // giRemoveError maps a failed file removal: a file another process holds
 // open is in use (exit 4).
 func giRemoveError(name string, err error) *Error {
-	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+	if isFileSharingError(err) {
 		return Errorf(ExitConflict, "ERR_INSTALLER_IN_USE", "%s is in use by another program", name).
 			WithHint("wait until the download or installation using it ends")
 	}
@@ -600,6 +631,10 @@ exist only for UWP. On a console at most 20 rows are shown; --limit 0 shows all.
 
 func runInstallerSearch(c *Ctx) error {
 	channels, typ, err := giChannelsAndType(c)
+	if err != nil {
+		return err
+	}
+	typ, err = giInstallType(channels, typ)
 	if err != nil {
 		return err
 	}

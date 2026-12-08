@@ -89,7 +89,7 @@ func TestAccountStatusSignedIn(t *testing.T) {
 	if code != 0 || f.resets != 1 || f.refreshed {
 		t.Fatalf("status: %d resets=%d refreshed=%v %q", code, f.resets, f.refreshed, errOut)
 	}
-	for _, want := range []string{"Signed in as Steve123 (xuid 2535400000000001)", "Minecraft:", "owned", "Administrator:"} {
+	for _, want := range []string{"Signed in as Steve123 (xuid 2535400000000001)", "Minecraft:", "owned", "not owned", "Administrator:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status output lacks %q: %q", want, out)
 		}
@@ -97,7 +97,7 @@ func TestAccountStatusSignedIn(t *testing.T) {
 	code, out, _ = h.run("account", "status", "--refresh", "--json")
 	var st accountStatus
 	if code != 0 || json.Unmarshal([]byte(out), &st) != nil || !st.SignedIn || st.Licenses.Release != "authorized" ||
-		st.Licenses.Preview != "authorized" {
+		st.Licenses.Preview != "not_entitled" || !f.refreshed {
 		t.Fatalf("--refresh --json: %d %q", code, out)
 	}
 	if code, out, _ := h.run("account", "status", "-q"); code != 0 || out != "Steve123\n" {
@@ -117,10 +117,14 @@ func TestAccountStatusSignedIn(t *testing.T) {
 }
 
 func TestNormalizeLicenses(t *testing.T) {
-	// MOD: the cracked build always reports licensed channels.
 	got := normalizeLicenses(nativeinstall.GameLicenses{XUID: "1", Release: "trial", Preview: "weird"}, "1")
-	if got.Release != "authorized" || got.Preview != "authorized" {
+	if got.Release != "trial" || got.Preview != "error" {
 		t.Fatalf("%+v", got)
+	}
+	// A result for another account is discarded.
+	got = normalizeLicenses(nativeinstall.GameLicenses{XUID: "2", Release: "authorized", Preview: "authorized"}, "1")
+	if got.Release != "error" || got.Preview != "error" {
+		t.Fatalf("other account: %+v", got)
 	}
 }
 
@@ -138,7 +142,7 @@ func TestAccountLoginLogout(t *testing.T) {
 	f.signInErr = nil
 	f.lic = nativeinstall.GameLicenses{Release: "authorized", Preview: "authorized"}
 	code, out, errOut := h.run("account", "login")
-	if code != 0 || !strings.Contains(out, "Signed in as Steve123") {
+	if code != 0 || !strings.Contains(out, "Signed in as Steve123") || !f.refreshed {
 		t.Fatalf("login: %d %q %q", code, out, errOut)
 	}
 

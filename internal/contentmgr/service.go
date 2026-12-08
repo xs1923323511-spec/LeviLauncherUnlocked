@@ -1,11 +1,8 @@
 package contentmgr
 
 import (
-	"archive/zip"
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -80,30 +77,31 @@ func (m *Manager) packRoots(versionName, player string) (types.ContentRoots, []s
 		return types.ContentRoots{}, nil, false
 	}
 	roots := m.getContentRoots(versionName)
-	if roots.ResourcePacks == "" && roots.BehaviorPacks == "" {
+	skinPacksDirs := SkinPackDirectories(roots, player)
+	if roots.ResourcePacks == "" && roots.BehaviorPacks == "" && len(skinPacksDirs) == 0 {
 		return roots, nil, false
 	}
-	var skinPacksDirs []string
-
-	if roots.ResourcePacks != "" {
-		sharedSkins := filepath.Join(filepath.Dir(roots.ResourcePacks), "skin_packs")
-		if utils.DirExists(sharedSkins) {
-			skinPacksDirs = append(skinPacksDirs, sharedSkins)
-		}
-	}
-
-	if playerRoot := gdkPlayerRoot(roots.UsersRoot, player); playerRoot != "" {
-		userSkins := filepath.Join(playerRoot, "games", "com.mojang", "skin_packs")
-		if utils.DirExists(userSkins) {
-			skinPacksDirs = append(skinPacksDirs, userSkins)
-		}
-		userSkinsSimple := filepath.Join(playerRoot, "skin_packs")
-		if utils.DirExists(userSkinsSimple) {
-			skinPacksDirs = append(skinPacksDirs, userSkinsSimple)
-		}
-	}
-
 	return roots, skinPacksDirs, true
+}
+
+// SkinPackDirectories returns the directories used by both pack listing and
+// folder navigation, including the canonical directories before their first use.
+func SkinPackDirectories(roots types.ContentRoots, player string) []string {
+	dirs := []string{}
+	if roots.SkinPacks != "" {
+		dirs = append(dirs, roots.SkinPacks)
+	}
+	if roots.PackageType == "uwp" || strings.EqualFold(strings.TrimSpace(player), "Shared") {
+		return dirs
+	}
+	if playerRoot := gdkPlayerRoot(roots.UsersRoot, player); playerRoot != "" {
+		dirs = append(dirs, filepath.Join(playerRoot, "games", "com.mojang", "skin_packs"))
+		legacy := filepath.Join(playerRoot, "skin_packs")
+		if utils.ResolvesToDir(legacy) {
+			dirs = append(dirs, legacy)
+		}
+	}
+	return dirs
 }
 
 func compareVersions(v1, v2 string) int {
@@ -145,11 +143,8 @@ func compareVersions(v1, v2 string) int {
 }
 
 func (m *Manager) versionSkinDir(versionName string, roots types.ContentRoots) string {
-	if roots.PackageType == "uwp" {
+	if roots.PackageType == "uwp" || compareVersions(m.getVersionGameInfo(versionName), "1.26.0.0") > 0 {
 		return roots.SkinPacks
-	}
-	if compareVersions(m.getVersionGameInfo(versionName), "1.26.0.0") > 0 {
-		return filepath.Join(filepath.Dir(roots.ResourcePacks), "skin_packs")
 	}
 	return ""
 }
@@ -182,65 +177,6 @@ func gdkPlayerRoot(usersRoot, player string) string {
 	return filepath.Join(usersRoot, player)
 }
 
-func zipDirToBytes(srcDir string) ([]byte, error) {
-	src := filepath.Clean(strings.TrimSpace(srcDir))
-	if src == "" {
-		return nil, os.ErrInvalid
-	}
-	fi, err := os.Stat(src)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.IsDir() {
-		return nil, os.ErrInvalid
-	}
-
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	err = filepath.Walk(src, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, err := filepath.Rel(src, path)
-		if err != nil {
-			return err
-		}
-		if rel == "." {
-			return nil
-		}
-		if info.IsDir() || !info.Mode().IsRegular() {
-			return nil
-		}
-
-		header, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return err
-		}
-		header.Name = filepath.ToSlash(rel)
-		header.Method = zip.Deflate
-
-		writer, err := zw.CreateHeader(header)
-		if err != nil {
-			return err
-		}
-		in, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(writer, in)
-		_ = in.Close()
-		return err
-	})
-	if err != nil {
-		_ = zw.Close()
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
 func (m *Manager) TransferPackToVersion(sourceVersionName string, sourcePackPath string, targetVersionName string, overwrite bool) string {
 	srcVer := strings.TrimSpace(sourceVersionName)
 	dstVer := strings.TrimSpace(targetVersionName)
@@ -263,12 +199,7 @@ func (m *Manager) TransferPackToVersion(sourceVersionName string, sourcePackPath
 	allowedSourceRoots := []string{
 		strings.TrimSpace(srcRoots.ResourcePacks),
 		strings.TrimSpace(srcRoots.BehaviorPacks),
-	}
-	if strings.TrimSpace(srcRoots.ResourcePacks) != "" {
-		allowedSourceRoots = append(
-			allowedSourceRoots,
-			filepath.Join(filepath.Dir(srcRoots.ResourcePacks), "skin_packs"),
-		)
+		strings.TrimSpace(srcRoots.SkinPacks),
 	}
 	allowed := false
 	for _, root := range allowedSourceRoots {
@@ -284,7 +215,7 @@ func (m *Manager) TransferPackToVersion(sourceVersionName string, sourcePackPath
 		return "ERR_INVALID_PACKAGE"
 	}
 
-	data, err := zipDirToBytes(srcPackPath)
+	data, err := content.ZipDir(srcPackPath)
 	if err != nil || len(data) == 0 {
 		return "ERR_OPEN_ZIP"
 	}
@@ -462,27 +393,30 @@ func (m *Manager) DeletePack(name string, path string) string {
 	if usersRoot != "" {
 		ents := m.listDir(usersRoot)
 		for _, e := range ents {
-			if !e.IsDir {
-				continue
-			}
 			nm := strings.TrimSpace(e.Name)
 			if nm == "" || strings.EqualFold(nm, "Shared") {
 				continue
 			}
-			sp := filepath.Join(usersRoot, nm, "games", "com.mojang", "skin_packs")
-			allowed = append(allowed, sp)
+			if !e.IsDir && !utils.ResolvesToDir(filepath.Join(usersRoot, nm)) {
+				continue
+			}
+			for _, dir := range SkinPackDirectories(roots, nm) {
+				if dir != "" && dir != roots.SkinPacks {
+					allowed = append(allowed, dir)
+				}
+			}
 		}
 	}
-	absTarget, _ := filepath.Abs(p)
-	lowT := strings.ToLower(absTarget)
+	absTarget, err := filepath.Abs(p)
+	if err != nil {
+		return "ERR_INVALID_PATH"
+	}
 	ok := false
 	for _, r := range allowed {
 		if strings.TrimSpace(r) == "" {
 			continue
 		}
-		absRoot, _ := filepath.Abs(r)
-		lowR := strings.ToLower(absRoot)
-		if lowT != lowR && strings.HasPrefix(lowT, lowR+string(os.PathSeparator)) {
+		if isChildOfPath(absTarget, r) {
 			ok = true
 			break
 		}

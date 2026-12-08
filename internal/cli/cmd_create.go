@@ -38,11 +38,17 @@ type comes from the extension.
 The instance is named after the game version unless --name is given. It keeps
 its own game data unless --shared-data is given (UWP builds before 1.19.70.2
 always share it). Installing a GDK build needs a signed-in Microsoft account
-that owns Minecraft ('account login').`,
+that owns Minecraft ('account login').
+
+With --modpack and no <version|file>, the release GDK build and the
+LeviLamina version are those the modpack needs, as lip sets up a pack; the
+instance is named after the modpack unless --name is given, and the modpack
+is installed into it last.`,
 		Examples: []string{
 			"install latest --loader --use",
 			"instance create 1.21.50 --name Survival --copy-data-from system",
 			`install D:\Downloads\Minecraft-UWP-Release-1.21.114.1.appx --shared-data`,
+			"instance create --modpack survival.zip --name Survival",
 		},
 		Flags: []*Flag{
 			StringFlag("name", "", "<name>", "instance name (default: the game version)"),
@@ -54,9 +60,10 @@ that owns Minecraft ('account login').`,
 			StringFlag("loader-version", "", "<version>", "LeviLamina version (implies --loader; default: newest stable)"),
 			StringFlag("mirror", "", "<auto|url>", "GDK download mirror (default auto: the fastest)"),
 			BoolFlag("use", "", "make the new instance the default instance"),
+			StringFlag("modpack", "", "<file>", "set the instance up for a modpack ('instance export') and install it; the modpack picks the game and LeviLamina"),
 		},
-		MinArgs: 1, MaxArgs: 1,
-		Run: runInstanceCreate,
+		MaxArgs: 1,
+		Run:     runInstanceCreate,
 	})
 }
 
@@ -88,6 +95,8 @@ type giCreate struct {
 	loaderDB    catalog.LoaderDB
 	downloaded  bool
 	created     bool
+	modpack     string // --modpack, absolute
+	packName    string // the name of the modpack, the default instance name
 }
 
 // giLooksLikeFile reports whether a create argument names a local file
@@ -119,13 +128,25 @@ func runInstanceCreate(c *Ctx) error {
 	g.channel, g.channelSet = c.String("channel"), c.String("channel") != ""
 	typ := c.String("type")
 	arg := strings.TrimSpace(c.Arg(0))
+	if p := strings.TrimSpace(c.String("modpack")); p != "" {
+		if arg != "" {
+			return UsageError("--modpack picks the game version; leave out <version|file>")
+		}
+		var err error
+		if arg, err = g.planModpack(p); err != nil {
+			return err
+		}
+		typ, g.channel, g.channelSet = catalog.TypeGDK, catalog.ChannelRelease, true
+	} else if arg == "" {
+		return UsageError("name the game version or installer file to install, or a modpack with --modpack")
+	}
 
 	if giLooksLikeFile(arg) {
 		if err := g.planLocal(arg, typ); err != nil {
 			return err
 		}
 	} else {
-		if typ == catalog.TypeGDK && g.channel == catalog.ChannelBeta {
+		if !gi.isDarwin && typ == catalog.TypeGDK && g.channel == catalog.ChannelBeta {
 			return UsageError("beta builds exist only for UWP").WithHint("use --channel preview, or --type uwp")
 		}
 		var channels []string
@@ -173,6 +194,9 @@ func runInstanceCreate(c *Ctx) error {
 	if err := g.finish(); err != nil {
 		return g.rollback(err)
 	}
+	if err := g.installModpack(); err != nil {
+		return g.rollback(err)
+	}
 	return g.report()
 }
 
@@ -196,6 +220,9 @@ func (g *giCreate) planLocal(arg, typ string) error {
 	g.local, g.path, g.typ = true, abs, catalog.TypeGDK
 	if catalog.IsAppxInstaller(abs) {
 		g.typ = catalog.TypeUWP
+	}
+	if _, err := giInstallType([]string{g.channel}, g.typ); err != nil {
+		return err
 	}
 	if typ != "" && typ != g.typ {
 		return UsageError("%s is a %s installer, not %s", filepath.Base(abs), giTypeLabel(g.typ), giTypeLabel(typ))
@@ -246,6 +273,9 @@ func (g *giCreate) pickName(arg string) error {
 	explicit := name != ""
 	if !explicit {
 		name = g.gameVersion
+		if g.packName != "" {
+			name = g.packName
+		}
 	}
 	if name == "" {
 		return UsageError("the version of %s cannot be told from its file name", filepath.Base(arg)).
@@ -392,7 +422,27 @@ func (g *giCreate) fetchInstaller() error {
 // Microsoft account is signed in or it does not own the game. A licence
 // check that cannot complete is not fatal: the installation checks again.
 func giCheckLicence(c *Ctx, channel string) error {
-	// MOD: skip the signed-in Microsoft account / game licence gate.
+	_ = gi.restoreAccount(c.Context())
+	if !gi.accountSaved() {
+		e := Backend("ERR_AUTH_INTERACTION_REQUIRED")
+		e.Message = "installing a GDK build needs a signed-in Microsoft account that owns Minecraft"
+		return e
+	}
+	p := c.Progress()
+	p.Phase("Checking the game licence")
+	state := gi.licenceState(c.Context(), channel)
+	p.Done()
+	if err := c.Context().Err(); err != nil {
+		return FromError(err)
+	}
+	switch state {
+	case "authorized":
+	case "trial":
+		return nil
+	case "not_entitled":
+		return Backend("ERR_LICENSE_NOT_ENTITLED")
+	}
+	c.Verbosef("The game licence could not be checked (%s); continuing", Dash(state))
 	return nil
 }
 

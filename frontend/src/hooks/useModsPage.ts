@@ -1,3 +1,4 @@
+import { useOpenedContentImport } from "@/hooks/useOpenedContentFiles";
 import { openDirectory, openModsDirectory } from "@/utils/explorer";
 import { toast, useOverlayState } from "@heroui/react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -5,9 +6,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useBlocker } from "react-router-dom";
 import { Events } from "@wailsio/runtime";
 import {
-  InstallLIPPackage,
+  InstallPackage,
   ListDir,
-  UninstallLIPPackage,
+  UninstallPackage,
 } from "bindings/github.com/liteldev/LeviLauncher/internal/app/minecraft";
 import {
   GetVersionMeta,
@@ -17,52 +18,38 @@ import {
   DeleteMod,
   EnableMod,
   DisableMod,
-  ImportModZipPath,
-  ImportModDllPath,
   UpdateModManifest,
 } from "bindings/github.com/liteldev/LeviLauncher/internal/app/modsservice";
 import * as types from "bindings/github.com/liteldev/LeviLauncher/internal/types/models";
 import {
-  buildDefaultModLIPState,
+  buildDefaultModPackageState,
   isLeviLaminaMod,
   normalizeIdentifierLookupKey,
   resolveModFolder,
-  type LipGroupItem,
-  type LIPPackageInstallState,
-  type ModLIPState,
+  type PackageGroupItem,
+  type PackageInstallState,
+  type ModPackageState,
   type ModListItem,
 } from "@/utils/modIntelligenceResolver";
 import { readCurrentVersionName } from "@/utils/currentVersion";
 import { useCurrentVersion } from "@/utils/CurrentVersionContext";
 import { useModIntelligence } from "@/utils/ModIntelligenceContext";
-import { useLipTaskConsole } from "@/utils/LipTaskConsoleContext";
-import { setNavLockReason } from "@/hooks/useAppNavigation";
+import { usePackageTaskConsole } from "@/utils/PackageTaskConsoleContext";
+import { useResourceImport } from "@/hooks/useResourceImport";
 import { ROUTES, routeTo } from "@/constants/routes";
-import { getPathBaseName, normalizeDroppedFiles } from "@/utils/fs";
+import { normalizeDroppedFiles } from "@/utils/fs";
 import { explainErrorDetail, splitErrorResult } from "@/utils/errorDetail";
 
 const ERR_LL_MANAGED_IN_VERSION_SETTINGS = "ERR_LL_MANAGED_IN_VERSION_SETTINGS";
 const ERR_NO_UPDATE_SOURCE = "ERR_NO_UPDATE_SOURCE";
 const ERR_ALREADY_LATEST = "ERR_ALREADY_LATEST";
-const ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS =
-  "ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS";
-const ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY =
-  "ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY";
-const ERR_UNSUPPORTED_MOD_FILE = "ERR_UNSUPPORTED_MOD_FILE";
-const ERR_OPEN_MOD_PACKAGE = "ERR_OPEN_MOD_PACKAGE";
-
-// .mcmod is the mod package format; .zip (same layout) and .dll stay
-// importable for files picked through "All files".
-const resolveModImportKind = (path: string): "package" | "dll" | "unsupported" => {
-  const lower = path.toLowerCase();
-  if (lower.endsWith(".mcmod") || lower.endsWith(".zip")) return "package";
-  if (lower.endsWith(".dll")) return "dll";
-  return "unsupported";
-};
-
+const ERR_PKG_REQUIRED_BY_DEPENDENTS =
+  "ERR_PKG_REQUIRED_BY_DEPENDENTS";
+const ERR_PKG_DEMOTED_TO_DEPENDENCY =
+  "ERR_PKG_DEMOTED_TO_DEPENDENCY";
 type TFunc = (key: string, opts?: Record<string, unknown>) => string;
-export type TabKey = "all" | "normal" | "lip";
-export type VisibleItem = ModListItem | LipGroupItem;
+export type TabKey = "all" | "normal" | "packages";
+export type VisibleItem = ModListItem | PackageGroupItem;
 
 type TaskLogLevel = "info" | "success" | "warning" | "error";
 type TaskLogger = (level: TaskLogLevel, message: string) => void;
@@ -102,7 +89,7 @@ export const useModsPage = (
   scrollRef: React.RefObject<HTMLDivElement | null>,
 ) => {
   const navigate = useNavigate();
-  const { runWithLipTask } = useLipTaskConsole();
+  const { runWithPackageTask } = usePackageTaskConsole();
   const { currentVersionName } = useCurrentVersion();
   const {
     ensureInstanceHydrated,
@@ -115,16 +102,12 @@ export const useModsPage = (
   const [modsInfo, setModsInfo] = useState<Array<types.ModInfo>>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [errorFile, setErrorFile] = useState("");
   const [resultSuccess, setResultSuccess] = useState<string[]>([]);
   const [resultFailed, setResultFailed] = useState<
     Array<{ name: string; err: string }>
   >([]);
-  const [currentFile, setCurrentFile] = useState("");
-  const [importProgress, setImportProgress] = useState({ done: 0, total: 0 });
-  const importInProgressRef = useRef(false);
   const [activeMod, setActiveMod] = useState<types.ModInfo | null>(null);
   const [editMod, setEditMod] = useState<types.ModInfo | null>(null);
   const [editName, setEditName] = useState("");
@@ -133,7 +116,7 @@ export const useModsPage = (
   const [editEntry, setEditEntry] = useState("");
   const [editAuthor, setEditAuthor] = useState("");
   const [editSaving, setEditSaving] = useState(false);
-  const [activeLipIdentifier, setActiveLipIdentifier] = useState("");
+  const [activePackageIdentifier, setActivePackageIdentifier] = useState("");
   const [deleting, setDeleting] = useState<boolean>(false);
   const [batchUpdating, setBatchUpdating] = useState<boolean>(false);
   const [batchUninstalling, setBatchUninstalling] = useState<boolean>(false);
@@ -145,9 +128,6 @@ export const useModsPage = (
     new Map(),
   );
   const [onlyEnabled, setOnlyEnabled] = useState<boolean>(false);
-  const [dllName, setDllName] = useState("");
-  const [dllType, setDllType] = useState("preload-native");
-  const [dllVersion, setDllVersion] = useState("0.0.0");
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [sortConfig, setSortConfig] = useState<{
     key: string;
@@ -155,69 +135,19 @@ export const useModsPage = (
   }>({ key: "name", direction: "asc" });
   const [tabKey, setTabKey] = useState<TabKey>("all");
   const [gameVersion, setGameVersion] = useState("");
-  const [lipInstallStateByIdentifier, setLipInstallStateByIdentifier] =
-    useState<Map<string, LIPPackageInstallState>>(new Map());
+  const [pkgInstallStateByIdentifier, setPackageInstallStateByIdentifier] =
+    useState<Map<string, PackageInstallState>>(new Map());
 
-  const dllResolveRef = useRef<((ok: boolean) => void) | null>(null);
-  const dllConfirmRef = useRef<{
-    name: string;
-    type: string;
-    version: string;
-  } | null>(null);
-  const dupResolveRef = useRef<((overwrite: boolean) => void) | null>(null);
-  const dupNameRef = useRef<string>("");
   const actionConfirmRunnerRef = useRef<(() => Promise<void>) | null>(null);
   const lastScrollTopRef = useRef<number>(0);
   const restorePendingRef = useRef<boolean>(false);
 
-  const {
-    isOpen: errOpen,
-    open: errOnOpen,
-    setOpen: errOnOpenChange,
-    close: errOnClose,
-  } = useOverlayState();
   const {
     isOpen: delOpen,
     open: delOnOpen,
     setOpen: delOnOpenChange,
     close: delOnClose,
   } = useOverlayState();
-  const {
-    isOpen: dllOpen,
-    open: dllOnOpen,
-    setOpen: setDllOpen,
-    close: dllOnClose,
-  } = useOverlayState();
-  const {
-    isOpen: dupOpen,
-    open: dupOnOpen,
-    setOpen: setDupOpen,
-    close: dupOnClose,
-  } = useOverlayState();
-  // Escape or a backdrop click closes these prompts through onOpenChange
-  // without calling onCancel. Settle the pending import prompt as a cancel so
-  // doImportFromPaths can move on (and release importInProgressRef). After a
-  // confirm/cancel the promise is already settled, so this is a no-op.
-  const dllOnOpenChange = React.useCallback(
-    (open: boolean) => {
-      setDllOpen(open);
-      if (open) return;
-      const resolve = dllResolveRef.current;
-      dllResolveRef.current = null;
-      resolve?.(false);
-    },
-    [setDllOpen],
-  );
-  const dupOnOpenChange = React.useCallback(
-    (open: boolean) => {
-      setDupOpen(open);
-      if (open) return;
-      const resolve = dupResolveRef.current;
-      dupResolveRef.current = null;
-      resolve?.(false);
-    },
-    [setDupOpen],
-  );
   const {
     isOpen: delCfmOpen,
     open: delCfmOnOpen,
@@ -258,16 +188,6 @@ export const useModsPage = (
     close: actionConfirmOnClose,
   } = useOverlayState();
 
-  useBlocker(() => importing);
-
-  useEffect(() => {
-    setNavLockReason("mods-import", importing);
-    return () => {
-      if (importing) {
-        setNavLockReason("mods-import", false);
-      }
-    };
-  }, [importing]);
 
   // Updates and promotions name the package without a variant ("<id>", not
   // "<id>#" or "<id>#<variant>"): the backend changes the installed package
@@ -275,7 +195,7 @@ export const useModsPage = (
   // installed picks the variant itself (the catalogue's rule A2: "client",
   // then the default "", then the others by name, among those with a
   // client entry for this platform).
-  const resolveLIPIdentifierForRequest = (
+  const resolvePackageIdentifierForRequest = (
     identifier: string,
     identifierKey?: string,
   ): string => {
@@ -290,15 +210,15 @@ export const useModsPage = (
     () => (activeVersionName ? getInstanceSnapshot(activeVersionName) : null),
     [activeVersionName, getInstanceSnapshot, snapshotRevision],
   );
-  const lipSyncStatus = currentSnapshot?.lipSyncStatus || "idle";
-  const lipSyncError = String(currentSnapshot?.lipSyncError || "").trim();
-  const lipSourceLoaded = lipSyncStatus !== "idle";
+  const pkgSyncStatus = currentSnapshot?.pkgSyncStatus || "idle";
+  const pkgSyncError = String(currentSnapshot?.pkgSyncError || "").trim();
+  const pkgSourceLoaded = pkgSyncStatus !== "idle";
 
   useEffect(() => {
     if (!activeVersionName) {
       setModsInfo([]);
       setEnabledByFolder(new Map());
-      setLipInstallStateByIdentifier(new Map());
+      setPackageInstallStateByIdentifier(new Map());
       return;
     }
     void ensureInstanceHydrated(activeVersionName, {
@@ -312,7 +232,7 @@ export const useModsPage = (
     if (!currentSnapshot) {
       setModsInfo([]);
       setEnabledByFolder(new Map());
-      setLipInstallStateByIdentifier(new Map());
+      setPackageInstallStateByIdentifier(new Map());
       return;
     }
 
@@ -324,9 +244,9 @@ export const useModsPage = (
         ? new Map(currentSnapshot.enabledByFolder)
         : new Map(),
     );
-    setLipInstallStateByIdentifier(
-      currentSnapshot.lipInstallStateByIdentifier instanceof Map
-        ? new Map(currentSnapshot.lipInstallStateByIdentifier)
+    setPackageInstallStateByIdentifier(
+      currentSnapshot.pkgInstallStateByIdentifier instanceof Map
+        ? new Map(currentSnapshot.pkgInstallStateByIdentifier)
         : new Map(),
     );
   }, [activeVersionName, currentSnapshot]);
@@ -348,18 +268,18 @@ export const useModsPage = (
     void fetchVersion();
   }, [activeVersionName]);
 
-  const modLIPStateByFolder = useMemo(
+  const modPackageStateByFolder = useMemo(
     () =>
-      currentSnapshot?.modLIPStateByFolder instanceof Map
-        ? new Map(currentSnapshot.modLIPStateByFolder)
-        : new Map<string, ModLIPState>(),
+      currentSnapshot?.modPackageStateByFolder instanceof Map
+        ? new Map(currentSnapshot.modPackageStateByFolder)
+        : new Map<string, ModPackageState>(),
     [currentSnapshot],
   );
 
-  const baseLipGroupItems = useMemo(
+  const basePackageGroupItems = useMemo(
     () =>
-      Array.isArray(currentSnapshot?.lipGroupItems)
-        ? currentSnapshot.lipGroupItems
+      Array.isArray(currentSnapshot?.pkgGroupItems)
+        ? currentSnapshot.pkgGroupItems
         : [],
     [currentSnapshot],
   );
@@ -382,9 +302,9 @@ export const useModsPage = (
     return map;
   }, [modsInfo]);
 
-  const allLipGroupItems = useMemo(() => {
-    return baseLipGroupItems.map((group) => {
-      const installState = lipInstallStateByIdentifier.get(
+  const allPackageGroupItems = useMemo(() => {
+    return basePackageGroupItems.map((group) => {
+      const installState = pkgInstallStateByIdentifier.get(
         normalizeIdentifierLookupKey(group.identifierKey),
       );
       if (!installState) return group;
@@ -408,25 +328,25 @@ export const useModsPage = (
         explicitInstalled: Boolean(installState.explicitInstalled),
       };
     });
-  }, [baseLipGroupItems, lipInstallStateByIdentifier]);
+  }, [basePackageGroupItems, pkgInstallStateByIdentifier]);
 
-  const lipGroupByIdentifier = useMemo(() => {
-    const map = new Map<string, LipGroupItem>();
-    for (const group of allLipGroupItems) {
+  const pkgGroupByIdentifier = useMemo(() => {
+    const map = new Map<string, PackageGroupItem>();
+    for (const group of allPackageGroupItems) {
       map.set(group.identifierKey, group);
     }
     return map;
-  }, [allLipGroupItems]);
+  }, [allPackageGroupItems]);
 
-  const lipManagedFolderSet = useMemo(() => {
+  const pkgManagedFolderSet = useMemo(() => {
     const set = new Set<string>();
-    for (const group of allLipGroupItems) {
+    for (const group of allPackageGroupItems) {
       for (const folder of group.folders) {
         set.add(folder);
       }
     }
     return set;
-  }, [allLipGroupItems]);
+  }, [allPackageGroupItems]);
 
   const normalMods = useMemo(() => {
     return baseNormalItems.map((item) => item.mod);
@@ -477,22 +397,22 @@ export const useModsPage = (
     return sortedNormalMods.map((mod) => {
       const folder = resolveModFolder(mod);
       const baseItem = baseNormalItemsByFolder.get(folder);
-      const lipState =
-        (folder && modLIPStateByFolder.get(folder)) ||
-        baseItem?.lipState ||
-        buildDefaultModLIPState();
+      const pkgState =
+        (folder && modPackageStateByFolder.get(folder)) ||
+        baseItem?.pkgState ||
+        buildDefaultModPackageState();
       return {
         kind: "mod",
         key: baseItem?.key || `mod:${folder}`,
         folder,
         mod,
-        lipState,
+        pkgState,
       };
     });
-  }, [baseNormalItemsByFolder, modLIPStateByFolder, sortedNormalMods]);
+  }, [baseNormalItemsByFolder, modPackageStateByFolder, sortedNormalMods]);
 
-  const filteredLipItems = useMemo(() => {
-    let list = allLipGroupItems;
+  const filteredPackageItems = useMemo(() => {
+    let list = allPackageGroupItems;
     if (onlyEnabled) {
       list = list.filter((item) => item.anyEnabled);
     }
@@ -512,10 +432,10 @@ export const useModsPage = (
           .includes(q),
       );
     });
-  }, [allLipGroupItems, onlyEnabled, query]);
+  }, [allPackageGroupItems, onlyEnabled, query]);
 
-  const lipGroupItems = useMemo(() => {
-    const items = [...filteredLipItems];
+  const pkgGroupItems = useMemo(() => {
+    const items = [...filteredPackageItems];
     items.sort((a, b) => {
       const nameA = String(a.packageName || "").toLowerCase();
       const nameB = String(b.packageName || "").toLowerCase();
@@ -524,24 +444,24 @@ export const useModsPage = (
       return 0;
     });
     return items;
-  }, [filteredLipItems, sortConfig.direction]);
+  }, [filteredPackageItems, sortConfig.direction]);
 
   const visibleItems = useMemo<VisibleItem[]>(() => {
     if (tabKey === "normal") return normalItems;
-    if (tabKey === "lip") return lipGroupItems;
-    return [...normalItems, ...lipGroupItems];
-  }, [lipGroupItems, normalItems, tabKey]);
+    if (tabKey === "packages") return pkgGroupItems;
+    return [...normalItems, ...pkgGroupItems];
+  }, [pkgGroupItems, normalItems, tabKey]);
 
   const listHydrating =
     Boolean(activeVersionName) &&
     (!currentSnapshot || currentSnapshot.status === "loading");
 
-  const lipInfoPending =
+  const pkgInfoPending =
     Boolean(activeVersionName) &&
     currentSnapshot?.status === "ready" &&
-    lipSyncStatus === "loading";
+    pkgSyncStatus === "loading";
 
-  const lipInfoWarning = lipSyncStatus === "error" ? lipSyncError : "";
+  const pkgInfoWarning = pkgSyncStatus === "error" ? pkgSyncError : "";
 
   const visibleItemMap = useMemo(() => {
     const map = new Map<string, VisibleItem>();
@@ -568,35 +488,35 @@ export const useModsPage = (
   );
 
   const selectedUpdatableCount = useMemo(
-    () => selectedItems.filter((item) => item.lipState.canUpdate).length,
+    () => selectedItems.filter((item) => item.pkgState.canUpdate).length,
     [selectedItems],
   );
 
-  const activeLipGroup = useMemo(() => {
-    if (!activeLipIdentifier) return null;
-    return lipGroupByIdentifier.get(activeLipIdentifier) || null;
-  }, [activeLipIdentifier, lipGroupByIdentifier]);
+  const activePackageGroup = useMemo(() => {
+    if (!activePackageIdentifier) return null;
+    return pkgGroupByIdentifier.get(activePackageIdentifier) || null;
+  }, [activePackageIdentifier, pkgGroupByIdentifier]);
 
-  const activeLipInstallState = useMemo(() => {
-    if (!activeLipGroup) return null;
+  const activePackageInstallState = useMemo(() => {
+    if (!activePackageGroup) return null;
     return (
-      lipInstallStateByIdentifier.get(
-        normalizeIdentifierLookupKey(activeLipGroup.identifierKey),
+      pkgInstallStateByIdentifier.get(
+        normalizeIdentifierLookupKey(activePackageGroup.identifierKey),
       ) || null
     );
-  }, [activeLipGroup, lipInstallStateByIdentifier]);
+  }, [activePackageGroup, pkgInstallStateByIdentifier]);
 
   const activeDeleteBlocked = useMemo(() => {
-    if (!activeLipGroup || !activeLipInstallState) return false;
+    if (!activePackageGroup || !activePackageInstallState) return false;
     return (
-      Boolean(activeLipInstallState.installed) &&
-      !Boolean(activeLipInstallState.explicitInstalled)
+      Boolean(activePackageInstallState.installed) &&
+      !Boolean(activePackageInstallState.explicitInstalled)
     );
-  }, [activeLipGroup, activeLipInstallState]);
+  }, [activePackageGroup, activePackageInstallState]);
 
   const activeDeleteWarning = useMemo(() => {
     if (!activeDeleteBlocked) return "";
-    return resolveErrorText(t, ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS);
+    return resolveErrorText(t, ERR_PKG_REQUIRED_BY_DEPENDENTS);
   }, [activeDeleteBlocked, t]);
 
   useEffect(() => {
@@ -630,28 +550,28 @@ export const useModsPage = (
     const name = activeVersionName;
     if (name) {
       try {
-        await refreshInstance(name, "mods-refresh-all");
+        await refreshInstance(name, "mods-refresh-all", { reloadSource: true });
       } catch {}
     }
     setLoading(false);
   };
 
-  const setLipInstallStateCache = (
+  const setPackageInstallStateCache = (
     identifierKey: string,
-    state: LIPPackageInstallState,
+    state: PackageInstallState,
   ) => {
     const lookupKey = normalizeIdentifierLookupKey(identifierKey);
     if (!lookupKey) return;
-    setLipInstallStateByIdentifier((prev) => {
+    setPackageInstallStateByIdentifier((prev) => {
       const next = new Map(prev);
       next.set(lookupKey, state);
       return next;
     });
   };
 
-  const queryLipGroupInstallState = async (
-    group: LipGroupItem,
-  ): Promise<LIPPackageInstallState> => {
+  const queryPackageGroupInstallState = async (
+    group: PackageGroupItem,
+  ): Promise<PackageInstallState> => {
     const name = activeVersionName;
     if (!name) {
       return {
@@ -667,20 +587,20 @@ export const useModsPage = (
         name,
         group.identifierKey || group.identifier,
       );
-      setLipInstallStateCache(group.identifierKey, state);
+      setPackageInstallStateCache(group.identifierKey, state);
       return state;
     } catch (error) {
       return {
         installed: false,
         explicitInstalled: false,
         installedVersion: "",
-        error: parseErrorCode(error) || "ERR_LIP_PACKAGE_QUERY_FAILED",
+        error: parseErrorCode(error) || "ERR_PKG_QUERY_FAILED",
       };
     }
   };
 
-  const resolvePromoteInstallVersion = (group: LipGroupItem): string => {
-    const installState = lipInstallStateByIdentifier.get(
+  const resolvePromoteInstallVersion = (group: PackageGroupItem): string => {
+    const installState = pkgInstallStateByIdentifier.get(
       normalizeIdentifierLookupKey(group.identifierKey),
     );
     const installedVersion = String(
@@ -690,8 +610,8 @@ export const useModsPage = (
     return String(group.installedVersion || "").trim();
   };
 
-  const isLipGroupPromotable = (group: LipGroupItem): boolean => {
-    const installState = lipInstallStateByIdentifier.get(
+  const isPackageGroupPromotable = (group: PackageGroupItem): boolean => {
+    const installState = pkgInstallStateByIdentifier.get(
       normalizeIdentifierLookupKey(group.identifierKey),
     );
     if (!installState) {
@@ -748,7 +668,7 @@ ${t(`errors.explain.${cause}`)}` : message,
   };
 
   const openEditForMod = (mod: types.ModInfo) => {
-    setActiveLipIdentifier("");
+    setActivePackageIdentifier("");
     setEditMod(mod);
     populateEditForm(mod);
     editOnOpen();
@@ -872,142 +792,19 @@ ${t(`errors.explain.${cause}`)}` : message,
     closeDemotedWarning();
   };
 
-  const doImportFromPaths = async (paths: string[]) => {
-    if (importInProgressRef.current) return;
-    importInProgressRef.current = true;
-    try {
-      const normalizedPaths = normalizeDroppedFiles(paths);
-      if (!normalizedPaths.length) return;
-      const name = activeVersionName;
-      if (!name) {
-        setErrorMsg(t("launcherpage.currentVersion_none") as string);
-        return;
-      }
-      let started = false;
-      const startImporting = () => {
-        if (started) return;
-        setImporting(true);
-        started = true;
-      };
-      const succFiles: string[] = [];
-      const errPairs: Array<{ name: string; err: string }> = [];
-      const total = normalizedPaths.length;
-      let done = 0;
-      setImportProgress({ done, total });
-
-      const askOverwrite = async (label: string) => {
-        dupNameRef.current = label;
-        await new Promise<void>((r) => setTimeout(r, 0));
-        dupOnOpen();
-        return new Promise<boolean>((resolve) => {
-          dupResolveRef.current = resolve;
-        });
-      };
-
-      const importPackage = async (p: string, base: string) => {
-        startImporting();
-        setCurrentFile(base);
-        let err = await ImportModZipPath(name, p, false);
-        if (err && String(err) === "ERR_DUPLICATE_FOLDER") {
-          if (!(await askOverwrite(base))) return;
-          err = await ImportModZipPath(name, p, true);
-        }
-        if (err) {
-          // ERR_OPEN_ZIP is shared with content imports; name the mod package.
-          errPairs.push({
-            name: base,
-            err: String(err) === "ERR_OPEN_ZIP" ? ERR_OPEN_MOD_PACKAGE : err,
-          });
-          return;
-        }
-        succFiles.push(base);
-      };
-
-      const importDll = async (p: string, base: string) => {
-        const baseNoExt = base.replace(/\.[^/.]+$/, "");
-        setDllName(baseNoExt);
-        setDllType("preload-native");
-        setDllVersion("0.0.0");
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        dllOnOpen();
-        const ok = await new Promise<boolean>((resolve) => {
-          dllResolveRef.current = resolve;
-        });
-        if (!ok) return;
-        startImporting();
-        setCurrentFile(base);
-        const vals = dllConfirmRef.current || {
-          name: dllName,
-          type: dllType,
-          version: dllVersion,
-        };
-        dllConfirmRef.current = null;
-        const importWith = (overwrite: boolean) =>
-          ImportModDllPath(
-            name,
-            p,
-            vals.name,
-            vals.type || "preload-native",
-            vals.version || "0.0.0",
-            overwrite,
-          );
-        let err = await importWith(false);
-        if (err && String(err) === "ERR_DUPLICATE_FOLDER") {
-          if (!(await askOverwrite(base))) return;
-          err = await importWith(true);
-        }
-        if (err) {
-          errPairs.push({ name: base, err });
-          return;
-        }
-        succFiles.push(base);
-      };
-
-      for (const p of normalizedPaths) {
-        const base = getPathBaseName(p) || p;
-        const kind = resolveModImportKind(p);
-        try {
-          if (kind === "package") {
-            await importPackage(p, base);
-          } else if (kind === "dll") {
-            await importDll(p, base);
-          } else {
-            errPairs.push({ name: base, err: ERR_UNSUPPORTED_MOD_FILE });
-          }
-        } catch (e) {
-          errPairs.push({ name: base, err: parseErrorCode(e) || "IMPORT_ERROR" });
-        }
-        done += 1;
-        setImportProgress({ done, total });
-      }
-      if (started) {
-        await refreshInstance(name, "mods-import-complete");
-      }
-      setResultSuccess(succFiles);
-      setResultFailed(errPairs);
-      if (succFiles.length > 0 || errPairs.length > 0) {
-        errOnOpen();
-      }
-    } catch (e: any) {
-      setErrorMsg(String(e?.message || e || "IMPORT_ERROR"));
-    } finally {
-      importInProgressRef.current = false;
-      dllResolveRef.current = null;
-      dupResolveRef.current = null;
-      setImporting(false);
-      setCurrentFile("");
-      setImportProgress({ done: 0, total: 0 });
-    }
-  };
-
-  const doImportRef = useRef(doImportFromPaths);
-  doImportRef.current = doImportFromPaths;
+  const importer = useResourceImport(t, {
+    currentInstance: () => activeVersionName,
+  });
+  const doImportRef = useRef(importer.importFromPaths);
+  doImportRef.current = importer.importFromPaths;
+  const hasOpenedImport = useOpenedContentImport(importer.importFromPaths);
+  useBlocker(() => importer.importing);
 
   useEffect(() => {
-    if (!activeVersionName) {
+    if (!activeVersionName && !hasOpenedImport) {
       navigate(ROUTES.instances, { replace: true });
     }
-  }, [activeVersionName, navigate]);
+  }, [activeVersionName, hasOpenedImport, navigate]);
 
   useEffect(() => {
     return Events.On("files-dropped", (event) => {
@@ -1058,14 +855,14 @@ ${t(`errors.explain.${cause}`)}` : message,
     setSelectedKeys(new Set());
   };
 
-  const installLIPIdentifier = async (
+  const installPackageIdentifier = async (
     identifier: string,
     identifierKey: string,
     targetVersion: string,
     onLog?: TaskLogger,
   ): Promise<string> => {
     const name = activeVersionName;
-    const requestIdentifier = resolveLIPIdentifierForRequest(
+    const requestIdentifier = resolvePackageIdentifierForRequest(
       identifier,
       identifierKey,
     );
@@ -1073,19 +870,19 @@ ${t(`errors.explain.${cause}`)}` : message,
     if (!requestIdentifier || !targetVersion) return ERR_NO_UPDATE_SOURCE;
 
     try {
-      onLog?.("info", t("lip.task_console.stage_install_pkg"));
-      const err = await InstallLIPPackage(
+      onLog?.("info", t("catalog.task_console.stage_install_pkg"));
+      const err = await InstallPackage(
         name,
         requestIdentifier,
         targetVersion,
       );
       return String(err || "").trim();
     } catch (error) {
-      return parseErrorCode(error) || "ERR_LIP_PACKAGE_INSTALL_FAILED";
+      return parseErrorCode(error) || "ERR_PKG_INSTALL_FAILED";
     }
   };
 
-  const installModByLIP = async (
+  const installModByPackage = async (
     mod: types.ModInfo,
     onLog?: TaskLogger,
   ): Promise<string> => {
@@ -1094,7 +891,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     }
 
     const folder = resolveModFolder(mod);
-    const state = modLIPStateByFolder.get(folder);
+    const state = modPackageStateByFolder.get(folder);
     if (!state || state.sourceType !== "unique") {
       return ERR_NO_UPDATE_SOURCE;
     }
@@ -1105,7 +902,7 @@ ${t(`errors.explain.${cause}`)}` : message,
       return ERR_ALREADY_LATEST;
     }
 
-    return installLIPIdentifier(
+    return installPackageIdentifier(
       state.identifier,
       state.identifierKey,
       state.targetVersion,
@@ -1113,15 +910,15 @@ ${t(`errors.explain.${cause}`)}` : message,
     );
   };
 
-  const installLipGroupByLIP = async (
-    group: LipGroupItem,
+  const installPackageGroupByPackage = async (
+    group: PackageGroupItem,
     onLog?: TaskLogger,
   ): Promise<string> => {
-    const state = group.lipState;
+    const state = group.pkgState;
     if (state.sourceType !== "unique") return ERR_NO_UPDATE_SOURCE;
     if (!state.targetVersion) return ERR_NO_UPDATE_SOURCE;
     if (!state.canUpdate) return ERR_ALREADY_LATEST;
-    return installLIPIdentifier(
+    return installPackageIdentifier(
       state.identifier,
       state.identifierKey,
       state.targetVersion,
@@ -1129,13 +926,13 @@ ${t(`errors.explain.${cause}`)}` : message,
     );
   };
 
-  // Whether uninstallModWithFallback runs a lip task for this mod (the other
+  // Whether uninstallModWithFallback runs a package task for this mod (the other
   // mods are deleted directly, with nothing for a progress bar to measure).
-  const uninstallRunsLipTask = (mod: types.ModInfo): boolean => {
+  const uninstallRunsPackageTask = (mod: types.ModInfo): boolean => {
     if (isLeviLaminaMod(mod)) return false;
     const folder = resolveModFolder(mod);
-    if (!folder || !lipManagedFolderSet.has(folder)) return false;
-    const state = modLIPStateByFolder.get(folder);
+    if (!folder || !pkgManagedFolderSet.has(folder)) return false;
+    const state = modPackageStateByFolder.get(folder);
     return state?.sourceType === "unique" && !!state.identifier;
   };
 
@@ -1153,28 +950,28 @@ ${t(`errors.explain.${cause}`)}` : message,
     const folder = resolveModFolder(mod);
     if (!folder) return "ERR_INVALID_PACKAGE";
 
-    const state = modLIPStateByFolder.get(folder);
-    const isLipManagedMod = lipManagedFolderSet.has(folder);
-    if (isLipManagedMod && state?.sourceType === "unique" && state.identifier) {
-      const requestIdentifier = resolveLIPIdentifierForRequest(
+    const state = modPackageStateByFolder.get(folder);
+    const isPackageManagedMod = pkgManagedFolderSet.has(folder);
+    if (isPackageManagedMod && state?.sourceType === "unique" && state.identifier) {
+      const requestIdentifier = resolvePackageIdentifierForRequest(
         state.identifier,
         state.identifierKey,
       );
-      if (!requestIdentifier) return "ERR_LIP_PACKAGE_INVALID_IDENTIFIER";
+      if (!requestIdentifier) return "ERR_PKG_INVALID_IDENTIFIER";
       try {
         onLog?.("info", t("mods.action_uninstall"));
-        const uninstallErr = await UninstallLIPPackage(
+        const uninstallErr = await UninstallPackage(
           name,
           requestIdentifier,
         );
         return String(uninstallErr || "").trim();
       } catch (error) {
-        return parseErrorCode(error) || "ERR_LIP_PACKAGE_UNINSTALL_FAILED";
+        return parseErrorCode(error) || "ERR_PKG_UNINSTALL_FAILED";
       }
     }
 
     try {
-      onLog?.("warning", t("lip.task_console.stage_fallback_delete"));
+      onLog?.("warning", t("catalog.task_console.stage_fallback_delete"));
       const deleteErr = await (DeleteMod as any)?.(name, folder);
       return String(deleteErr || "").trim();
     } catch (error) {
@@ -1182,27 +979,27 @@ ${t(`errors.explain.${cause}`)}` : message,
     }
   };
 
-  const uninstallLipGroupWithFallback = async (
-    group: LipGroupItem,
+  const uninstallPackageGroupWithFallback = async (
+    group: PackageGroupItem,
     onLog?: TaskLogger,
   ): Promise<string> => {
     const name = activeVersionName;
     if (!name) return "ERR_INVALID_NAME";
-    const requestIdentifier = resolveLIPIdentifierForRequest(
+    const requestIdentifier = resolvePackageIdentifierForRequest(
       group.identifier,
       group.identifierKey,
     );
-    if (!requestIdentifier) return "ERR_LIP_PACKAGE_INVALID_IDENTIFIER";
+    if (!requestIdentifier) return "ERR_PKG_INVALID_IDENTIFIER";
 
     try {
       onLog?.("info", t("mods.action_uninstall"));
-      const uninstallErr = await UninstallLIPPackage(
+      const uninstallErr = await UninstallPackage(
         name,
         requestIdentifier,
       );
       return String(uninstallErr || "").trim();
     } catch (error) {
-      return parseErrorCode(error) || "ERR_LIP_PACKAGE_UNINSTALL_FAILED";
+      return parseErrorCode(error) || "ERR_PKG_UNINSTALL_FAILED";
     }
   };
 
@@ -1229,9 +1026,9 @@ ${t(`errors.explain.${cause}`)}` : message,
     }
 
     actionConfirmRunnerRef.current = runner;
-    setActionConfirmTitle(t("lip.package.confirm_install_title"));
+    setActionConfirmTitle(t("catalog.package.confirm_install_title"));
     setActionConfirmBody(
-      t("lip.package.confirm_install_body", {
+      t("catalog.package.confirm_install_body", {
         package: packageName,
         version: String(version || "").trim() || "-",
         instance: name,
@@ -1340,7 +1137,7 @@ ${t(`errors.explain.${cause}`)}` : message,
 
     const updatableItems = selectedItems.filter(
       (item) =>
-        item.lipState.sourceType === "unique" && item.lipState.canUpdate,
+        item.pkgState.sourceType === "unique" && item.pkgState.canUpdate,
     );
     if (updatableItems.length === 0) {
       batchUpdateOnClose();
@@ -1355,7 +1152,7 @@ ${t(`errors.explain.${cause}`)}` : message,
 
     try {
       try {
-        await runWithLipTask(
+        await runWithPackageTask(
           {
             action: "update",
             target: name,
@@ -1371,12 +1168,12 @@ ${t(`errors.explain.${cause}`)}` : message,
                 item.kind === "mod" ? item.mod.name : item.packageName,
               );
               if (item.kind === "mod") {
-                const identifierKey = item.lipState.identifierKey;
+                const identifierKey = item.pkgState.identifierKey;
                 if (identifierKey && handledIdentifiers.has(identifierKey))
                   continue;
 
                 addLog("info", `${t("mods.action_update")}: ${item.mod.name}`);
-                const err = await installModByLIP(item.mod, addLog);
+                const err = await installModByPackage(item.mod, addLog);
                 if (err) {
                   addLog("error", `${item.mod.name}: ${err}`);
                   failed.push({ name: item.mod.name, err });
@@ -1397,7 +1194,7 @@ ${t(`errors.explain.${cause}`)}` : message,
               }
 
               addLog("info", `${t("mods.action_update")}: ${item.packageName}`);
-              const err = await installLipGroupByLIP(item, addLog);
+              const err = await installPackageGroupByPackage(item, addLog);
               if (err) {
                 addLog("error", `${item.packageName}: ${err}`);
                 failed.push({ name: item.packageName, err });
@@ -1412,7 +1209,7 @@ ${t(`errors.explain.${cause}`)}` : message,
 
             if (failed.length > 0) {
               throw new Error(
-                failed[0].err || "ERR_LIP_PACKAGE_INSTALL_FAILED",
+                failed[0].err || "ERR_PKG_INSTALL_FAILED",
               );
             }
           },
@@ -1457,7 +1254,7 @@ ${t(`errors.explain.${cause}`)}` : message,
 
     try {
       try {
-        await runWithLipTask(
+        await runWithPackageTask(
           {
             action: "uninstall",
             target: name,
@@ -1479,7 +1276,7 @@ ${t(`errors.explain.${cause}`)}` : message,
                 );
                 const err = await uninstallModWithFallback(item.mod, addLog);
                 if (err) {
-                  if (err === ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY) {
+                  if (err === ERR_PKG_DEMOTED_TO_DEPENDENCY) {
                     addLog("warning", `${item.mod.name}: ${err}`);
                     demoted.push(item.mod.name);
                     hasStateChanged = true;
@@ -1502,9 +1299,9 @@ ${t(`errors.explain.${cause}`)}` : message,
                 continue;
               }
 
-              const latestState = await queryLipGroupInstallState(item);
+              const latestState = await queryPackageGroupInstallState(item);
               if (latestState.installed && !latestState.explicitInstalled) {
-                const blockedErr = ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS;
+                const blockedErr = ERR_PKG_REQUIRED_BY_DEPENDENTS;
                 addLog("warning", `${item.packageName}: ${blockedErr}`);
                 failed.push({ name: item.packageName, err: blockedErr });
                 continue;
@@ -1514,9 +1311,9 @@ ${t(`errors.explain.${cause}`)}` : message,
                 "info",
                 `${t("mods.action_uninstall")}: ${item.packageName}`,
               );
-              const err = await uninstallLipGroupWithFallback(item, addLog);
+              const err = await uninstallPackageGroupWithFallback(item, addLog);
               if (err) {
-                if (err === ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY) {
+                if (err === ERR_PKG_DEMOTED_TO_DEPENDENCY) {
                   addLog("warning", `${item.packageName}: ${err}`);
                   demoted.push(item.packageName);
                   hasStateChanged = true;
@@ -1536,7 +1333,7 @@ ${t(`errors.explain.${cause}`)}` : message,
 
             if (failed.length > 0) {
               throw new Error(
-                failed[0].err || "ERR_LIP_PACKAGE_UNINSTALL_FAILED",
+                failed[0].err || "ERR_PKG_UNINSTALL_FAILED",
               );
             }
           },
@@ -1564,28 +1361,28 @@ ${t(`errors.explain.${cause}`)}` : message,
   };
 
   const openDetails = (mod: types.ModInfo) => {
-    setActiveLipIdentifier("");
+    setActivePackageIdentifier("");
     setActiveMod(mod);
     infoOnOpen();
   };
 
-  const openLIPPackageDetails = (identifier: string) => {
+  const openPackageDetails = (identifier: string) => {
     const target = String(identifier || "").trim();
     if (!target) return;
-    navigate(routeTo.lipPackage(target));
+    navigate(routeTo.modPackage(target));
   };
 
   const openDeleteForMod = (mod: types.ModInfo) => {
-    setActiveLipIdentifier("");
+    setActivePackageIdentifier("");
     setActiveMod(mod);
     delCfmOnOpen();
   };
 
-  const openDeleteForLipGroup = async (group: LipGroupItem) => {
+  const openDeleteForPackageGroup = async (group: PackageGroupItem) => {
     setActiveMod(null);
-    setActiveLipIdentifier(group.identifierKey);
+    setActivePackageIdentifier(group.identifierKey);
     try {
-      await queryLipGroupInstallState(group);
+      await queryPackageGroupInstallState(group);
     } catch {}
     delCfmOnOpen();
   };
@@ -1606,7 +1403,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     restorePendingRef.current = true;
 
     try {
-      await runWithLipTask(
+      await runWithPackageTask(
         {
           action: "update",
           target: name,
@@ -1615,7 +1412,7 @@ ${t(`errors.explain.${cause}`)}` : message,
         },
         async ({ addLog }) => {
           addLog("info", `${t("mods.action_update")}: ${mod.name}`);
-          const err = await installModByLIP(mod, addLog);
+          const err = await installModByPackage(mod, addLog);
           if (err) throw new Error(err);
         },
       );
@@ -1624,7 +1421,7 @@ ${t(`errors.explain.${cause}`)}` : message,
         "error",
         t("mods.action_update"),
         mod.name,
-        parseErrorCode(error) || "ERR_LIP_PACKAGE_INSTALL_FAILED",
+        parseErrorCode(error) || "ERR_PKG_INSTALL_FAILED",
       );
       return;
     }
@@ -1634,8 +1431,8 @@ ${t(`errors.explain.${cause}`)}` : message,
   };
 
   const handleUpdateMod = async (mod: types.ModInfo) => {
-    const lipState = getModLIPState(mod);
-    if (lipState.sourceType !== "unique") {
+    const pkgState = getModPackageState(mod);
+    if (pkgState.sourceType !== "unique") {
       showActionToast(
         "error",
         t("mods.action_update"),
@@ -1644,7 +1441,7 @@ ${t(`errors.explain.${cause}`)}` : message,
       );
       return;
     }
-    if (!lipState.canUpdate) {
+    if (!pkgState.canUpdate) {
       showActionToast(
         "error",
         t("mods.action_update"),
@@ -1656,7 +1453,7 @@ ${t(`errors.explain.${cause}`)}` : message,
 
     openInstallActionConfirm(
       mod.name,
-      lipState.targetVersion || mod.version || "-",
+      pkgState.targetVersion || mod.version || "-",
       t("mods.action_update"),
       async () => {
         await executeUpdateMod(mod);
@@ -1664,7 +1461,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     );
   };
 
-  const executeUpdateLipGroup = async (group: LipGroupItem) => {
+  const executeUpdatePackageGroup = async (group: PackageGroupItem) => {
     const name = activeVersionName;
     if (!name) {
       toast(t("common.error"), {
@@ -1680,7 +1477,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     restorePendingRef.current = true;
 
     try {
-      await runWithLipTask(
+      await runWithPackageTask(
         {
           action: "update",
           target: name,
@@ -1689,7 +1486,7 @@ ${t(`errors.explain.${cause}`)}` : message,
         },
         async ({ addLog }) => {
           addLog("info", `${t("mods.action_update")}: ${group.packageName}`);
-          const err = await installLipGroupByLIP(group, addLog);
+          const err = await installPackageGroupByPackage(group, addLog);
           if (err) throw new Error(err);
         },
       );
@@ -1698,7 +1495,7 @@ ${t(`errors.explain.${cause}`)}` : message,
         "error",
         t("mods.action_update"),
         group.packageName,
-        parseErrorCode(error) || "ERR_LIP_PACKAGE_INSTALL_FAILED",
+        parseErrorCode(error) || "ERR_PKG_INSTALL_FAILED",
       );
       return;
     }
@@ -1707,8 +1504,8 @@ ${t(`errors.explain.${cause}`)}` : message,
     showActionToast("success", t("mods.action_update"), group.packageName);
   };
 
-  const handleUpdateLipGroup = async (group: LipGroupItem) => {
-    if (group.lipState.sourceType !== "unique") {
+  const handleUpdatePackageGroup = async (group: PackageGroupItem) => {
+    if (group.pkgState.sourceType !== "unique") {
       showActionToast(
         "error",
         t("mods.action_update"),
@@ -1717,7 +1514,7 @@ ${t(`errors.explain.${cause}`)}` : message,
       );
       return;
     }
-    if (!group.lipState.canUpdate) {
+    if (!group.pkgState.canUpdate) {
       showActionToast(
         "error",
         t("mods.action_update"),
@@ -1729,16 +1526,16 @@ ${t(`errors.explain.${cause}`)}` : message,
 
     openInstallActionConfirm(
       group.packageName,
-      group.lipState.targetVersion || group.installedVersion || "-",
+      group.pkgState.targetVersion || group.installedVersion || "-",
       t("mods.action_update"),
       async () => {
-        await executeUpdateLipGroup(group);
+        await executeUpdatePackageGroup(group);
       },
     );
   };
 
-  const executePromoteLipGroup = async (
-    group: LipGroupItem,
+  const executePromotePackageGroup = async (
+    group: PackageGroupItem,
     requestIdentifier: string,
     version: string,
   ) => {
@@ -1753,7 +1550,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     }
 
     try {
-      await runWithLipTask(
+      await runWithPackageTask(
         {
           action: "install",
           target: name,
@@ -1765,7 +1562,7 @@ ${t(`errors.explain.${cause}`)}` : message,
             "info",
             `${t("mods.action_promote_install")}: ${group.packageName}@${version}`,
           );
-          const err = await InstallLIPPackage(
+          const err = await InstallPackage(
             name,
             requestIdentifier,
             version,
@@ -1778,7 +1575,7 @@ ${t(`errors.explain.${cause}`)}` : message,
         "error",
         t("mods.action_promote_install"),
         group.packageName,
-        parseErrorCode(error) || "ERR_LIP_PACKAGE_INSTALL_FAILED",
+        parseErrorCode(error) || "ERR_PKG_INSTALL_FAILED",
       );
       return;
     }
@@ -1793,7 +1590,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     });
   };
 
-  const handlePromoteLipGroup = async (group: LipGroupItem) => {
+  const handlePromotePackageGroup = async (group: PackageGroupItem) => {
     const name = activeVersionName;
     if (!name) {
       toast(t("common.error"), {
@@ -1804,7 +1601,7 @@ ${t(`errors.explain.${cause}`)}` : message,
       return;
     }
 
-    const requestIdentifier = resolveLIPIdentifierForRequest(
+    const requestIdentifier = resolvePackageIdentifierForRequest(
       group.identifier,
       group.identifierKey,
     );
@@ -1813,12 +1610,12 @@ ${t(`errors.explain.${cause}`)}` : message,
         "error",
         t("mods.action_promote_install"),
         group.packageName,
-        "ERR_LIP_PACKAGE_INVALID_IDENTIFIER",
+        "ERR_PKG_INVALID_IDENTIFIER",
       );
       return;
     }
 
-    const installState = await queryLipGroupInstallState(group);
+    const installState = await queryPackageGroupInstallState(group);
     if (installState.error) {
       showActionToast(
         "error",
@@ -1847,7 +1644,7 @@ ${t(`errors.explain.${cause}`)}` : message,
       version,
       t("mods.action_promote_install"),
       async () => {
-        await executePromoteLipGroup(group, requestIdentifier, version);
+        await executePromotePackageGroup(group, requestIdentifier, version);
       },
     );
   };
@@ -1871,19 +1668,19 @@ ${t(`errors.explain.${cause}`)}` : message,
     let demotedToDependency = false;
 
     try {
-      await runWithLipTask(
+      await runWithPackageTask(
         {
           action: "uninstall",
           target: name,
           methods: ["Uninstall"],
-          feedbackMode: uninstallRunsLipTask(activeMod)
+          feedbackMode: uninstallRunsPackageTask(activeMod)
             ? "progress"
             : "on_error",
         },
         async ({ addLog }) => {
           addLog("info", `${t("mods.action_uninstall")}: ${activeMod.name}`);
           const err = await uninstallModWithFallback(activeMod, addLog);
-          if (err === ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY) {
+          if (err === ERR_PKG_DEMOTED_TO_DEPENDENCY) {
             demotedToDependency = true;
             addLog("warning", `${activeMod.name}: ${err}`);
             return;
@@ -1896,7 +1693,7 @@ ${t(`errors.explain.${cause}`)}` : message,
         "error",
         t("mods.action_uninstall"),
         activeMod.name,
-        parseErrorCode(error) || "ERR_LIP_PACKAGE_UNINSTALL_FAILED",
+        parseErrorCode(error) || "ERR_PKG_UNINSTALL_FAILED",
       );
       setDeleting(false);
       return;
@@ -1919,8 +1716,8 @@ ${t(`errors.explain.${cause}`)}` : message,
     setDeleting(false);
   };
 
-  const handleDeleteLipGroup = async () => {
-    if (!activeLipGroup) return;
+  const handleDeletePackageGroup = async () => {
+    if (!activePackageGroup) return;
 
     const name = activeVersionName;
     if (!name) {
@@ -1932,13 +1729,13 @@ ${t(`errors.explain.${cause}`)}` : message,
       return;
     }
 
-    const latestState = await queryLipGroupInstallState(activeLipGroup);
+    const latestState = await queryPackageGroupInstallState(activePackageGroup);
     if (latestState.installed && !latestState.explicitInstalled) {
       showActionToast(
         "error",
         t("mods.action_uninstall"),
-        activeLipGroup.packageName,
-        ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS,
+        activePackageGroup.packageName,
+        ERR_PKG_REQUIRED_BY_DEPENDENTS,
       );
       return;
     }
@@ -1950,7 +1747,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     let demotedToDependency = false;
 
     try {
-      await runWithLipTask(
+      await runWithPackageTask(
         {
           action: "uninstall",
           target: name,
@@ -1960,15 +1757,15 @@ ${t(`errors.explain.${cause}`)}` : message,
         async ({ addLog }) => {
           addLog(
             "info",
-            `${t("mods.action_uninstall")}: ${activeLipGroup.packageName}`,
+            `${t("mods.action_uninstall")}: ${activePackageGroup.packageName}`,
           );
-          const err = await uninstallLipGroupWithFallback(
-            activeLipGroup,
+          const err = await uninstallPackageGroupWithFallback(
+            activePackageGroup,
             addLog,
           );
-          if (err === ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY) {
+          if (err === ERR_PKG_DEMOTED_TO_DEPENDENCY) {
             demotedToDependency = true;
-            addLog("warning", `${activeLipGroup.packageName}: ${err}`);
+            addLog("warning", `${activePackageGroup.packageName}: ${err}`);
             return;
           }
           if (err) throw new Error(err);
@@ -1978,8 +1775,8 @@ ${t(`errors.explain.${cause}`)}` : message,
       showActionToast(
         "error",
         t("mods.action_uninstall"),
-        activeLipGroup.packageName,
-        parseErrorCode(error) || "ERR_LIP_PACKAGE_UNINSTALL_FAILED",
+        activePackageGroup.packageName,
+        parseErrorCode(error) || "ERR_PKG_UNINSTALL_FAILED",
       );
       setDeleting(false);
       return;
@@ -1992,30 +1789,30 @@ ${t(`errors.explain.${cause}`)}` : message,
       } catch {}
     });
     if (demotedToDependency) {
-      openDemotedWarning([activeLipGroup.packageName]);
+      openDemotedWarning([activePackageGroup.packageName]);
       setDeleting(false);
       return;
     }
     showActionToast(
       "success",
       t("mods.action_uninstall"),
-      activeLipGroup.packageName,
+      activePackageGroup.packageName,
     );
     setDeleting(false);
   };
 
   const handleDeleteCurrentTarget = async () => {
-    if (activeLipIdentifier) {
-      if (activeDeleteBlocked && activeLipGroup) {
+    if (activePackageIdentifier) {
+      if (activeDeleteBlocked && activePackageGroup) {
         showActionToast(
           "error",
           t("mods.action_uninstall"),
-          activeLipGroup.packageName,
-          ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS,
+          activePackageGroup.packageName,
+          ERR_PKG_REQUIRED_BY_DEPENDENTS,
         );
         return;
       }
-      await handleDeleteLipGroup();
+      await handleDeletePackageGroup();
       return;
     }
     await handleDeleteMod();
@@ -2065,7 +1862,7 @@ ${t(`errors.explain.${cause}`)}` : message,
     } catch {}
   };
 
-  const toggleLipGroupEnabled = async (group: LipGroupItem, val: boolean) => {
+  const togglePackageGroupEnabled = async (group: PackageGroupItem, val: boolean) => {
     const name = activeVersionName;
     if (!name) return;
 
@@ -2084,20 +1881,20 @@ ${t(`errors.explain.${cause}`)}` : message,
     );
   };
 
-  const getModLIPState = (mod: types.ModInfo): ModLIPState => {
+  const getModPackageState = (mod: types.ModInfo): ModPackageState => {
     const folder = resolveModFolder(mod);
-    if (!folder || !lipManagedFolderSet.has(folder)) {
-      return buildDefaultModLIPState();
+    if (!folder || !pkgManagedFolderSet.has(folder)) {
+      return buildDefaultModPackageState();
     }
-    return modLIPStateByFolder.get(folder) || buildDefaultModLIPState();
+    return modPackageStateByFolder.get(folder) || buildDefaultModPackageState();
   };
 
-  const activeDeleteName = activeLipGroup
-    ? activeLipGroup.packageName
+  const activeDeleteName = activePackageGroup
+    ? activePackageGroup.packageName
     : activeMod?.name || "";
 
-  const activeDeleteKind: "mod" | "lip" | "none" = activeLipGroup
-    ? "lip"
+  const activeDeleteKind: "mod" | "packages" | "none" = activePackageGroup
+    ? "packages"
     : activeMod
       ? "mod"
       : "none";
@@ -2108,7 +1905,8 @@ ${t(`errors.explain.${cause}`)}` : message,
     query,
     setQuery,
     loading,
-    importing,
+    importer,
+    importing: importer.importing,
     errorMsg,
     setErrorMsg,
     errorFile,
@@ -2117,8 +1915,6 @@ ${t(`errors.explain.${cause}`)}` : message,
     setResultSuccess,
     resultFailed,
     setResultFailed,
-    currentFile,
-    importProgress,
     activeMod,
     setActiveMod,
     editMod,
@@ -2134,9 +1930,9 @@ ${t(`errors.explain.${cause}`)}` : message,
     setEditAuthor,
     editSaving,
     editFormValid,
-    activeLipIdentifier,
-    setActiveLipIdentifier,
-    activeLipGroup,
+    activePackageIdentifier,
+    setActivePackageIdentifier,
+    activePackageGroup,
     activeDeleteName,
     activeDeleteKind,
     activeDeleteBlocked,
@@ -2151,50 +1947,28 @@ ${t(`errors.explain.${cause}`)}` : message,
     enabledByFolder,
     onlyEnabled,
     setOnlyEnabled,
-    dllName,
-    setDllName,
-    dllType,
-    setDllType,
-    dllVersion,
-    setDllVersion,
     selectedKeys,
     sortConfig,
     tabKey,
     setTabKey,
     gameVersion,
-    lipSourceLoaded,
-    lipSyncStatus,
-    lipSyncError,
-    lipInfoPending,
-    lipInfoWarning,
+    pkgSourceLoaded,
+    pkgSyncStatus,
+    pkgSyncError,
+    pkgInfoPending,
+    pkgInfoWarning,
     listHydrating,
     selectedMods,
     selectedItems,
     selectedUpdatableCount,
 
-    dllResolveRef,
-    dllConfirmRef,
-    dupResolveRef,
-    dupNameRef,
     lastScrollTopRef,
     restorePendingRef,
 
-    errOpen,
-    errOnOpen,
-    errOnClose,
-    errOnOpenChange,
     delOpen,
     delOnOpen,
     delOnClose,
     delOnOpenChange,
-    dllOpen,
-    dllOnOpen,
-    dllOnClose,
-    dllOnOpenChange,
-    dupOpen,
-    dupOnOpen,
-    dupOnClose,
-    dupOnOpenChange,
     delCfmOpen,
     delCfmOnOpen,
     delCfmOnClose,
@@ -2229,15 +2003,14 @@ ${t(`errors.explain.${cause}`)}` : message,
     filtered,
     sortedItems,
     normalItems,
-    lipGroupItems,
+    pkgGroupItems,
     visibleItems,
-    hasInstalledItems: baseNormalItems.length > 0 || allLipGroupItems.length > 0,
+    hasInstalledItems: baseNormalItems.length > 0 || allPackageGroupItems.length > 0,
     modsByFolder,
 
     refreshAll,
     refreshEnabledStates,
     refreshModsAndStates,
-    doImportFromPaths,
     handleSort,
     onSelectionChange,
     onSelectAll,
@@ -2250,24 +2023,24 @@ ${t(`errors.explain.${cause}`)}` : message,
     openDetails,
     openEditForMod,
     handleSaveModEdit,
-    openLIPPackageDetails,
+    openPackageDetails,
     openDeleteForMod,
-    openDeleteForLipGroup,
+    openDeleteForPackageGroup,
     handleUpdateMod,
-    handleUpdateLipGroup,
-    handlePromoteLipGroup,
+    handleUpdatePackageGroup,
+    handlePromotePackageGroup,
     confirmPendingAction,
     handleDeleteMod,
-    handleDeleteLipGroup,
+    handleDeletePackageGroup,
     handleDeleteCurrentTarget,
     openFolder,
     openModFolder,
     toggleModEnabled,
-    toggleLipGroupEnabled,
-    getModLIPState,
+    togglePackageGroupEnabled,
+    getModPackageState,
     resolveModFolder,
     isLeviLaminaMod,
-    isLipGroupPromotable,
+    isPackageGroupPromotable,
 
     navigate,
   };

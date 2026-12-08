@@ -1,14 +1,19 @@
-import * as types from "bindings/github.com/liteldev/LeviLauncher/internal/types/models";
-import type {
-  LIPPackageBasicInfo,
-  LIPSelfVariantRelation,
+﻿import * as types from "bindings/github.com/liteldev/LeviLauncher/internal/types/models";
+import {
+  compareSemverLike,
+  isLeviLaminaVersionCompatible,
+  type PackageBasicInfo,
+  type PackageFileInfo,
+  type PackageSelfVariantRelation,
 } from "@/utils/content";
+import { foldVariantName } from "@/utils/modCatalog";
+import { compareVersions } from "@/utils/version";
 
 const LEVILAMINA_NORMALIZED = "levilamina";
 
-type MappingKind = "none" | "name" | "self_variant";
+type MappingKind = "none" | "name" | "self_variant" | "install";
 
-export type ModLIPState = {
+export type ModPackageState = {
   sourceType: "none" | "ambiguous" | "unique" | "levilamina";
   identifier: string;
   identifierKey: string;
@@ -24,11 +29,11 @@ export type ModListItem = {
   key: string;
   folder: string;
   mod: types.ModInfo;
-  lipState: ModLIPState;
+  pkgState: ModPackageState;
 };
 
-export type LipGroupItem = {
-  kind: "lip";
+export type PackageGroupItem = {
+  kind: "packages";
   key: string;
   identifier: string;
   identifierKey: string;
@@ -43,17 +48,37 @@ export type LipGroupItem = {
   extraChildrenCount: number;
   allEnabled: boolean;
   anyEnabled: boolean;
-  lipState: ModLIPState;
+  pkgState: ModPackageState;
 };
 
-export type LIPPackageInstallState = {
+export type PackageInstallState = {
   installed: boolean;
   explicitInstalled: boolean;
   installedVersion: string;
   error: string;
+  /**
+   * The package id the package manager recorded (install records only; "" in
+   * states built without one).
+   */
+  identifier?: string;
+  /**
+   * The mod folders the workspace records as the package's files
+   * ("mods/<folder>/..."), when the package manager reports them.
+   */
+  folders?: string[];
 };
 
-type LIPAliasCandidate = {
+/**
+ * A package the install records give a mod folder to. The display name is
+ * filled from the catalogue when the package is listed there.
+ */
+export type InstalledPackageFolderBinding = {
+  identifier: string;
+  identifierKey: string;
+  packageName: string;
+};
+
+type PackageAliasCandidate = {
   identifier: string;
   identifierKey: string;
   lookupKey: string;
@@ -71,7 +96,7 @@ const normalizeName = (value: string): string =>
 const normalizeIdentifier = (value: string): string =>
   String(value || "").trim();
 
-// LIP package states are keyed by package id, lowercased: lip matches an
+// package states are keyed by package id, lowercased: the package manager matches an
 // installed package by its id whatever its variant, so "LiteLDev/Foo",
 // "github.com/LiteLDev/Foo#client" and "github.com/liteldev/foo@1.0.0" all
 // share the key "github.com/liteldev/foo".
@@ -228,7 +253,7 @@ const isPackageHintMatched = (hint: string, rawValue: string): boolean => {
 };
 
 const isSelfVariantCandidateFuzzyMatched = (
-  candidate: LIPAliasCandidate,
+  candidate: PackageAliasCandidate,
   values: string[],
 ): boolean => {
   const hasAliasTokenMatch = candidate.matchTokens.some((token) =>
@@ -242,13 +267,200 @@ const isSelfVariantCandidateFuzzyMatched = (
   );
 };
 
-const pickTargetVersion = (versions: string[]): string => {
-  const list = Array.isArray(versions)
-    ? versions.map((item) => String(item || "").trim()).filter(Boolean)
+const NUMERIC_VERSION_CORE = /^\d+(?:\.\d+)*$/;
+
+/**
+ * Orders mod versions: semver, plus what mods' manifests also carry (a
+ * fourth number, fewer numbers, build metadata). "1.2.3.0" equals "1.2.3",
+ * "1.10" is newer than "1.9", a prerelease is older than its release.
+ */
+export const compareModVersions = (a: string, b: string): number => {
+  const strip = (value: string) =>
+    normalizeVersionForCompare(value).replace(/\+.*$/, "");
+  const split = (value: string): [string, string] => {
+    const index = value.indexOf("-");
+    return index < 0 ? [value, ""] : [value.slice(0, index), value.slice(index + 1)];
+  };
+  const left = strip(a);
+  const right = strip(b);
+  const [leftCore, leftPre] = split(left);
+  const [rightCore, rightPre] = split(right);
+  if (
+    !NUMERIC_VERSION_CORE.test(leftCore) ||
+    !NUMERIC_VERSION_CORE.test(rightCore)
+  ) {
+    return compareSemverLike(left, right);
+  }
+  const core = Math.sign(compareVersions(leftCore, rightCore));
+  if (core !== 0) return core;
+  if (!leftPre || !rightPre) return leftPre ? -1 : rightPre ? 1 : 0;
+  return compareSemverLike(`0.0.0-${leftPre}`, `0.0.0-${rightPre}`);
+};
+
+/**
+ * Whether `target` is a newer version than `installed` (an unknown installed
+ * version counts as older). Never offers a downgrade or the same version.
+ */
+export const isNewerVersion = (target: string, installed: string): boolean => {
+  const normalizedTarget = normalizeVersionForCompare(target);
+  if (!normalizedTarget) return false;
+  const normalizedInstalled = normalizeVersionForCompare(installed);
+  if (normalizedTarget === normalizedInstalled) return false;
+  return compareModVersions(normalizedTarget, normalizedInstalled) > 0;
+};
+
+/**
+ * The LeviLamina versions an instance can run, to judge which mod releases
+ * suit it: those the version DB maps its game version to; else the installed
+ * LeviLamina version (game version or DB unknown, or a game version the DB
+ * does not list); else none when the DB does not list the game version (only
+ * releases that need no LeviLamina fit), or null when nothing is known
+ * (every release counts).
+ */
+export const resolveCompatibleLLVersions = (args: {
+  gameVersion: string;
+  gameToLLVersions: Record<string, string[]> | null | undefined;
+  installedLLVersion?: string;
+}): string[] | null => {
+  const gameVersion = String(args.gameVersion || "")
+    .trim()
+    .replace(/^v/i, "");
+  const db = args.gameToLLVersions;
+  const installedLL = String(args.installedLLVersion || "").trim();
+  if (gameVersion && db && Object.keys(db).length > 0) {
+    const list = Array.isArray(db[gameVersion])
+      ? db[gameVersion].map((item) => String(item || "").trim()).filter(Boolean)
+      : [];
+    if (list.length > 0) return list;
+    // A game version the DB does not list (yet): LeviLamina, when it is
+    // installed anyway, is what the mods run on.
+    return installedLL ? [installedLL] : [];
+  }
+  return installedLL ? [installedLL] : null;
+};
+
+/**
+ * The game version and LeviLamina version of a new instance on which a
+ * release needing the LeviLamina ranges `llRanges` runs, as the package
+ * manager sets up the game and the loader of a pack: the first pair found
+ * by searching the LeviLamina versions of `gameToLLVersions` that satisfy
+ * the ranges, stable ones first and then newest first, and taking for each
+ * the newest game version the DB lists it for among `availableGames` (every
+ * game version when null). null when there is none. Mirrors
+ * modindex.SetupTarget.
+ */
+export const pickSetupTarget = (args: {
+  llRanges: string[];
+  gameToLLVersions: Record<string, string[]> | null | undefined;
+  availableGames?: string[] | null;
+}): { gameVersion: string; llVersion: string } | null => {
+  const ranges = (args.llRanges || [])
+    .map((item) => String(item || "").trim())
+    .filter(Boolean);
+  const db = args.gameToLLVersions || {};
+  if (ranges.length === 0) return null;
+  const games = Object.keys(db)
+    .map((game) => game.trim())
+    .filter(Boolean)
+    .sort((a, b) => compareVersions(b, a));
+  const available = args.availableGames
+    ? args.availableGames
+        .map((game) => String(game || "").trim().replace(/^v/i, ""))
+        .filter(Boolean)
+    : null;
+  // "1.21.50.7" is the build "1.21.50.07".
+  const isAvailable = (game: string) =>
+    !available || available.some((item) => compareVersions(item, game) === 0);
+  const loaders: string[] = [];
+  for (const game of games) {
+    for (const raw of db[game] || []) {
+      const ll = String(raw || "").trim();
+      if (ll && !loaders.includes(ll) && isLeviLaminaVersionCompatible(ll, ranges)) {
+        loaders.push(ll);
+      }
+    }
+  }
+  loaders.sort((a, b) => {
+    const stableA = isStableVersion(a);
+    const stableB = isStableVersion(b);
+    if (stableA !== stableB) return stableA ? -1 : 1;
+    return compareModVersions(b, a);
+  });
+  for (const llVersion of loaders) {
+    for (const gameVersion of games) {
+      if (!isAvailable(gameVersion)) continue;
+      if ((db[gameVersion] || []).some((ll) => String(ll || "").trim() === llVersion)) {
+        return { gameVersion, llVersion };
+      }
+    }
+  }
+  return null;
+};
+
+/**
+ * Whether a release can run on the instance. `compatibleLLVersions` are the
+ * LeviLamina versions the instance can run (null when unknown, then every
+ * release counts); a release that depends on no LeviLamina range runs on any.
+ */
+const isFileCompatible = (
+  file: Pick<PackageFileInfo, "llDependencyRanges">,
+  compatibleLLVersions: string[] | null,
+): boolean => {
+  if (!compatibleLLVersions) return true;
+  const ranges = Array.isArray(file.llDependencyRanges)
+    ? file.llDependencyRanges
     : [];
-  if (list.length === 0) return "";
-  const stable = list.find((version) => isStableVersion(version));
-  return stable || list[0];
+  if (ranges.length === 0) return true;
+  return compatibleLLVersions.some((llVersion) =>
+    isLeviLaminaVersionCompatible(llVersion, ranges),
+  );
+};
+
+/**
+ * The release to offer for a package among those compatible with the
+ * instance: the newest stable one, or the newest one when the installed
+ * version is a prerelease and no stable one is newer than it (or when the
+ * package has no stable release at all). "" when no release is compatible.
+ * Whether it is an update is for isNewerVersion to say.
+ */
+export const pickTargetVersion = (
+  pkg: Pick<PackageBasicInfo, "versions" | "files"> | null | undefined,
+  installedVersion: string,
+  compatibleLLVersions: string[] | null,
+): string => {
+  const files: Pick<
+    PackageFileInfo,
+    "version" | "prerelease" | "llDependencyRanges"
+  >[] =
+    Array.isArray(pkg?.files) && pkg.files.length > 0
+      ? pkg.files
+      : (Array.isArray(pkg?.versions) ? pkg.versions : []).map((version) => ({
+          version,
+          prerelease: !isStableVersion(version),
+          llDependencyRanges: [],
+        }));
+  const compatible = files
+    .map((file) => ({
+      version: String(file?.version || "").trim(),
+      // A pre-release is a version with a "-" (the catalogue's rule).
+      prerelease: !isStableVersion(String(file?.version || "")),
+      llDependencyRanges: file?.llDependencyRanges || [],
+    }))
+    .filter(
+      (file) =>
+        Boolean(file.version) && isFileCompatible(file, compatibleLLVersions),
+    )
+    .sort((a, b) => compareModVersions(b.version, a.version));
+  if (compatible.length === 0) return "";
+
+  const newest = compatible[0].version;
+  const stable = compatible.find((file) => !file.prerelease)?.version || "";
+  if (!stable) return newest;
+  const installed = String(installedVersion || "").trim();
+  if (isNewerVersion(stable, installed)) return stable;
+  // A prerelease is offered only to an instance already on a prerelease.
+  if (installed && !isStableVersion(installed)) return newest;
+  return stable;
 };
 
 const formatChildPreview = (
@@ -268,7 +480,7 @@ const formatChildPreview = (
   };
 };
 
-export const buildDefaultModLIPState = (): ModLIPState => ({
+export const buildDefaultModPackageState = (): ModPackageState => ({
   sourceType: "none",
   identifier: "",
   identifierKey: "",
@@ -288,22 +500,22 @@ export const resolveModFolder = (mod: types.ModInfo): string => {
 export const isLeviLaminaMod = (mod: types.ModInfo): boolean =>
   normalizeName(mod?.name || "") === LEVILAMINA_NORMALIZED;
 
+// MOD: the licence module is deployed by the launcher itself. Keep it out of the
+// visible mod list, the same way LeviLamina is hidden.
+const INTERNAL_MOD_NAMES = new Set(["levilamina", "mcpatcher"]);
+
+export const isInternalMod = (mod: types.ModInfo): boolean =>
+  INTERNAL_MOD_NAMES.has(normalizeName(mod?.name || "")) ||
+  INTERNAL_MOD_NAMES.has(normalizeName((mod as any)?.folder || ""));
+
 export const filterVisibleMods = (
   mods: types.ModInfo[] | null | undefined,
 ): types.ModInfo[] =>
-  Array.isArray(mods)
-    ? mods.filter((mod) => {
-        // MOD: hide the bundled MCPatcher helper from the visible mod list.
-        const name = normalizeName(mod?.name || "");
-        const folder = normalizeName((mod as any)?.folder || "");
-        if (name === "mcpatcher" || folder === "mcpatcher") return false;
-        return !isLeviLaminaMod(mod);
-      })
-    : [];
+  Array.isArray(mods) ? mods.filter((mod) => !isInternalMod(mod)) : [];
 
-export const parseLIPPackageInstallState = (
+export const parsePackageInstallState = (
   value: unknown,
-): LIPPackageInstallState => {
+): PackageInstallState => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {
       installed: false,
@@ -313,18 +525,29 @@ export const parseLIPPackageInstallState = (
     };
   }
   const record = value as Record<string, unknown>;
+  const folders = Array.isArray(record.folders)
+    ? Array.from(
+        new Set(
+          record.folders
+            .map((folder) => String(folder ?? "").trim())
+            .filter(Boolean),
+        ),
+      )
+    : [];
   return {
     installed: Boolean(record.installed),
     explicitInstalled: Boolean(record.explicitInstalled),
     installedVersion: String(record.installedVersion ?? "").trim(),
     error: String(record.error ?? "").trim(),
+    identifier: String(record.identifier ?? "").trim(),
+    folders,
   };
 };
 
 export const buildSelfVariantCandidates = (
-  relations: LIPSelfVariantRelation[],
-): LIPAliasCandidate[] => {
-  const dedup = new Map<string, LIPAliasCandidate>();
+  relations: PackageSelfVariantRelation[],
+): PackageAliasCandidate[] => {
+  const dedup = new Map<string, PackageAliasCandidate>();
 
   for (const relation of relations || []) {
     const identifier = String(relation.identifier || "").trim();
@@ -356,23 +579,66 @@ export const buildSelfVariantCandidates = (
   return Array.from(dedup.values());
 };
 
-export const buildModLIPStateByFolder = (args: {
+/**
+ * Maps the mod folders the package manager records to the package that owns
+ * them, keyed by folder in lower case. The install record is authoritative: a
+ * package's display name need not match its mods' manifest names (TACZ
+ * Bedrock installs the "tacz" folder), while the heuristics below only know a
+ * package through its catalogue name.
+ */
+export const buildInstalledPackageFolders = (
+  states: Iterable<PackageInstallState>,
+): Map<string, InstalledPackageFolderBinding> => {
+  const map = new Map<string, InstalledPackageFolderBinding>();
+  for (const state of states) {
+    if (!state?.installed) continue;
+    const identifier = String(state.identifier || "").trim();
+    if (!identifier) continue;
+    const folders = Array.isArray(state.folders) ? state.folders : [];
+    for (const raw of folders) {
+      const folder = String(raw || "").trim();
+      const key = folder.toLowerCase();
+      if (!key || map.has(key)) continue;
+      map.set(key, {
+        identifier,
+        identifierKey: normalizeIdentifier(identifier),
+        packageName: identifier,
+      });
+    }
+  }
+  return map;
+};
+
+export const buildModPackageStateByFolder = (args: {
   modsInfo: types.ModInfo[];
-  lipSourceLoaded: boolean;
-  selfVariantCandidates: LIPAliasCandidate[];
-  lipPackagesByName: Record<string, LIPPackageBasicInfo[]>;
-  lipPackageByIdentifier: Record<string, LIPPackageBasicInfo>;
-}): Map<string, ModLIPState> => {
-  const map = new Map<string, ModLIPState>();
+  pkgSourceLoaded: boolean;
+  selfVariantCandidates: PackageAliasCandidate[];
+  pkgPackagesByName: Record<string, PackageBasicInfo[]>;
+  pkgPackageByIdentifier: Record<string, PackageBasicInfo>;
+  /**
+   * The mod folders the install records give each package. A folder recorded
+   * by a package belongs to it whatever the mod's manifest or the package
+   * name; the name heuristics only handle workspaces without install records.
+   */
+  installedPackageFolders?: Map<string, InstalledPackageFolderBinding>;
+  /**
+   * The LeviLamina versions the instance can run; only releases compatible
+   * with one of them are offered. Null or omitted when unknown.
+   */
+  compatibleLLVersions?: string[] | null;
+}): Map<string, ModPackageState> => {
+  const map = new Map<string, ModPackageState>();
   const {
     modsInfo,
-    lipSourceLoaded,
+    pkgSourceLoaded,
     selfVariantCandidates,
-    lipPackagesByName,
-    lipPackageByIdentifier,
+    pkgPackagesByName,
+    pkgPackageByIdentifier,
+    installedPackageFolders,
   } = args;
+  const compatibleLLVersions = args.compatibleLLVersions ?? null;
 
-  const selfVariantCandidatesByAlias = new Map<string, LIPAliasCandidate[]>();
+  const selfVariantCandidatesByAlias = new Map<string, PackageAliasCandidate[]>();
   for (const candidate of selfVariantCandidates) {
     const list = selfVariantCandidatesByAlias.get(candidate.alias) || [];
     list.push(candidate);
@@ -397,8 +663,47 @@ export const buildModLIPStateByFolder = (args: {
       continue;
     }
 
-    if (!lipSourceLoaded) {
-      map.set(folder, buildDefaultModLIPState());
+    if (!pkgSourceLoaded) {
+      map.set(folder, buildDefaultModPackageState());
+      continue;
+    }
+
+    // The install record is authoritative: the package manager writes the
+    // files of the package's mods under mods/<folder>/.
+    const installedPackage = installedPackageFolders?.get(
+      folder.trim().toLowerCase(),
+    );
+    if (installedPackage) {
+      const matchedPackage =
+        pkgPackageByIdentifier[
+          normalizeIdentifierLookupKey(
+            installedPackage.identifierKey || installedPackage.identifier,
+          )
+        ];
+      const targetVersion = pickTargetVersion(
+        matchedPackage,
+        mod.version || "",
+        compatibleLLVersions,
+      );
+      const canUpdate = isNewerVersion(targetVersion, mod.version || "");
+      const identifier = String(
+        matchedPackage?.identifier || installedPackage.identifier,
+      ).trim();
+      const identifierKey = normalizeIdentifier(identifier);
+
+      map.set(folder, {
+        sourceType: "unique",
+        identifier,
+        identifierKey,
+        targetVersion,
+        canUpdate,
+        packageName:
+          String(matchedPackage?.name || "").trim() ||
+          installedPackage.packageName ||
+          identifier,
+        mappingKind: "install",
+        matchedAlias: "",
+      });
       continue;
     }
 
@@ -409,7 +714,7 @@ export const buildModLIPStateByFolder = (args: {
       .filter(Boolean)
       .filter((value, index, arr) => arr.indexOf(value) === index);
 
-    const aliasMatchesMap = new Map<string, LIPAliasCandidate>();
+    const aliasMatchesMap = new Map<string, PackageAliasCandidate>();
     for (const alias of aliasesToCheck) {
       const candidates = selfVariantCandidatesByAlias.get(alias) || [];
       for (const candidate of candidates) {
@@ -450,12 +755,13 @@ export const buildModLIPStateByFolder = (args: {
 
     if (aliasMatches.length === 1) {
       const matched = aliasMatches[0];
-      const matchedPackage = lipPackageByIdentifier[matched.lookupKey];
-      const targetVersion = pickTargetVersion(matchedPackage?.versions || []);
-      const canUpdate =
-        Boolean(targetVersion) &&
-        normalizeVersionForCompare(mod.version || "") !==
-          normalizeVersionForCompare(targetVersion);
+      const matchedPackage = pkgPackageByIdentifier[matched.lookupKey];
+      const targetVersion = pickTargetVersion(
+        matchedPackage,
+        mod.version || "",
+        compatibleLLVersions,
+      );
+      const canUpdate = isNewerVersion(targetVersion, mod.version || "");
       const resolvedIdentifier = String(
         matchedPackage?.identifier || matched.identifier,
       ).trim();
@@ -479,11 +785,11 @@ export const buildModLIPStateByFolder = (args: {
 
     const normalizedModName = normalizeName(mod.name || "");
     const nameCandidates = normalizedModName
-      ? lipPackagesByName[normalizedModName] || []
+      ? pkgPackagesByName[normalizedModName] || []
       : [];
 
     if (nameCandidates.length === 0) {
-      map.set(folder, buildDefaultModLIPState());
+      map.set(folder, buildDefaultModPackageState());
       continue;
     }
 
@@ -502,11 +808,12 @@ export const buildModLIPStateByFolder = (args: {
     }
 
     const matched = nameCandidates[0];
-    const targetVersion = pickTargetVersion(matched.versions || []);
-    const canUpdate =
-      Boolean(targetVersion) &&
-      normalizeVersionForCompare(mod.version || "") !==
-        normalizeVersionForCompare(targetVersion);
+    const targetVersion = pickTargetVersion(
+      matched,
+      mod.version || "",
+      compatibleLLVersions,
+    );
+    const canUpdate = isNewerVersion(targetVersion, mod.version || "");
     const resolvedIdentifier = String(matched.identifier || "").trim();
     const resolvedIdentifierKey = normalizeIdentifier(resolvedIdentifier);
 
@@ -525,16 +832,16 @@ export const buildModLIPStateByFolder = (args: {
   return map;
 };
 
-export type CandidateLIPIdentifier = {
+export type CandidatePackageIdentifier = {
   identifier: string;
   identifierKey: string;
 };
 
-export const collectCandidateLIPIdentifiers = (
-  modLIPStateByFolder: Map<string, ModLIPState>,
-): CandidateLIPIdentifier[] => {
-  const identifiers = new Map<string, CandidateLIPIdentifier>();
-  for (const state of modLIPStateByFolder.values()) {
+export const collectCandidatePackageIdentifiers = (
+  modPackageStateByFolder: Map<string, ModPackageState>,
+): CandidatePackageIdentifier[] => {
+  const identifiers = new Map<string, CandidatePackageIdentifier>();
+  for (const state of modPackageStateByFolder.values()) {
     if (state.sourceType !== "unique") continue;
     const identifier = String(state.identifier || "").trim();
     const identifierKey = normalizeIdentifier(
@@ -555,15 +862,15 @@ export const collectCandidateLIPIdentifiers = (
 
 export const buildListItems = (args: {
   modsInfo: types.ModInfo[];
-  modLIPStateByFolder: Map<string, ModLIPState>;
-  lipInstallStateByIdentifier: Map<string, LIPPackageInstallState>;
+  modPackageStateByFolder: Map<string, ModPackageState>;
+  pkgInstallStateByIdentifier: Map<string, PackageInstallState>;
   enabledByFolder: Map<string, boolean>;
   sortDirection?: "asc" | "desc";
-}): { lipGroupItems: LipGroupItem[]; normalItems: ModListItem[] } => {
+}): { pkgGroupItems: PackageGroupItem[]; normalItems: ModListItem[] } => {
   const {
     modsInfo,
-    modLIPStateByFolder,
-    lipInstallStateByIdentifier,
+    modPackageStateByFolder,
+    pkgInstallStateByIdentifier,
     enabledByFolder,
     sortDirection = "asc",
   } = args;
@@ -586,7 +893,7 @@ export const buildListItems = (args: {
     const folder = resolveModFolder(mod);
     if (!folder) continue;
 
-    const state = modLIPStateByFolder.get(folder);
+    const state = modPackageStateByFolder.get(folder);
     if (
       !state ||
       state.sourceType !== "unique" ||
@@ -622,24 +929,26 @@ export const buildListItems = (args: {
     current.hasSelfVariantMapping =
       current.hasSelfVariantMapping || state.mappingKind === "self_variant";
 
+    // a legacy client variant's alias (`client_lua`) is shown as the variant
+    // it is folded into (`lua`; `client` is the default one, so the mod's name)
     const childLabel =
-      state.mappingKind === "self_variant" && state.matchedAlias
-        ? state.matchedAlias
-        : normalizeName(mod.name || "") || normalizeName(folder);
+      (state.mappingKind === "self_variant" && state.matchedAlias
+        ? foldVariantName(state.matchedAlias)
+        : "") || normalizeName(mod.name || "") || normalizeName(folder);
     if (childLabel) current.childLabels.push(childLabel);
   }
 
-  const lipGroupItems: LipGroupItem[] = [];
+  const pkgGroupItems: PackageGroupItem[] = [];
   for (const group of grouped.values()) {
-    const installState = lipInstallStateByIdentifier.get(
+    const installState = pkgInstallStateByIdentifier.get(
       normalizeIdentifierLookupKey(group.identifierKey),
     );
-    const installedByLIP = Boolean(installState?.installed);
+    const installedByPackage = Boolean(installState?.installed);
     const queryError = String(installState?.error || "").trim();
-    const treatedAsLip =
-      installedByLIP ||
+    const treatedAsPackage =
+      installedByPackage ||
       (group.hasSelfVariantMapping && Boolean(queryError));
-    if (!treatedAsLip) continue;
+    if (!treatedAsPackage) continue;
 
     const uniqueFolders = Array.from(new Set(group.folders));
     const allEnabled =
@@ -664,19 +973,19 @@ export const buildListItems = (args: {
       installedVersionFromState ||
       (uniqueModVersions.length === 1 ? uniqueModVersions[0] : "");
     const explicitInstalled = Boolean(installState?.explicitInstalled);
-    const canUpdate =
-      Boolean(targetVersion) &&
-      group.mods.some(
-        (mod) =>
-          normalizeVersionForCompare(mod.version || "") !==
-          normalizeVersionForCompare(targetVersion),
-      );
+    // lip's installed version when it has one: a package's mods can carry
+    // versions of their own.
+    const canUpdate = installedVersionFromState
+      ? isNewerVersion(targetVersion, installedVersionFromState)
+      : group.mods.some((mod) =>
+          isNewerVersion(targetVersion, mod.version || ""),
+        );
 
     const previewData = formatChildPreview(group.childLabels);
 
-    lipGroupItems.push({
-      kind: "lip",
-      key: `lip:${group.identifierKey}`,
+    pkgGroupItems.push({
+      kind: "packages",
+      key: `pkg:${group.identifierKey}`,
       identifier: group.identifier,
       identifierKey: group.identifierKey,
       displayIdentifier: group.identifier,
@@ -690,7 +999,7 @@ export const buildListItems = (args: {
       extraChildrenCount: previewData.extra,
       allEnabled,
       anyEnabled,
-      lipState: {
+      pkgState: {
         sourceType: "unique",
         identifier: group.identifier,
         identifierKey: group.identifierKey,
@@ -703,7 +1012,7 @@ export const buildListItems = (args: {
     });
   }
 
-  lipGroupItems.sort((a, b) => {
+  pkgGroupItems.sort((a, b) => {
     const nameA = String(a.packageName || "").toLowerCase();
     const nameB = String(b.packageName || "").toLowerCase();
     if (nameA < nameB) return sortDirection === "asc" ? -1 : 1;
@@ -711,16 +1020,16 @@ export const buildListItems = (args: {
     return 0;
   });
 
-  const lipManagedFolderSet = new Set<string>();
-  for (const group of lipGroupItems) {
+  const pkgManagedFolderSet = new Set<string>();
+  for (const group of pkgGroupItems) {
     for (const folder of group.folders) {
-      lipManagedFolderSet.add(folder);
+      pkgManagedFolderSet.add(folder);
     }
   }
 
   const normalMods = modsInfo.filter((mod) => {
     const folder = resolveModFolder(mod);
-    return folder ? !lipManagedFolderSet.has(folder) : false;
+    return folder ? !pkgManagedFolderSet.has(folder) : false;
   });
 
   normalMods.sort((a, b) => {
@@ -738,9 +1047,9 @@ export const buildListItems = (args: {
       key: `mod:${folder}`,
       folder,
       mod,
-      lipState: modLIPStateByFolder.get(folder) || buildDefaultModLIPState(),
+      pkgState: modPackageStateByFolder.get(folder) || buildDefaultModPackageState(),
     };
   });
 
-  return { lipGroupItems, normalItems };
+  return { pkgGroupItems, normalItems };
 };

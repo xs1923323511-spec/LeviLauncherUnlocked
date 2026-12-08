@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -63,8 +64,10 @@ var acct = struct {
 	},
 	gamertag: xbox.GetLocalUserGamertag,
 	licenses: func(ctx context.Context, xuid string, refresh bool) nativeinstall.GameLicenses {
-		// MOD: always report both channels as licensed (license check bypassed)
-		return nativeinstall.GameLicenses{XUID: xuid, Release: "authorized", Preview: "authorized"}
+		if refresh {
+			return nativeinstall.RefreshGameLicenses(ctx, apppath.AccountsDir(), xuid)
+		}
+		return nativeinstall.CheckGameLicenses(ctx, apppath.AccountsDir(), xuid)
 	},
 	elevated: processinfo.IsElevated,
 	signIn:   SignIn,
@@ -82,14 +85,18 @@ Signed out is not an error: scripts read signedIn from --json.`,
 		Flags:    []*Flag{BoolFlag("refresh", "", "sign in again silently and re-check licences online")},
 		Run:      runAccountStatus,
 	})
-	Register(&Command{
+	login := &Command{
 		Path:    "account login",
 		Summary: "sign in to a Microsoft account, or switch accounts",
 		Description: `Opens the Windows account picker. It needs an interactive desktop session (not
 a service or an SSH session).`,
 		Examples: []string{"account login", "account login --json"},
 		Run:      runAccountLogin,
-	})
+	}
+	if runtime.GOOS == "darwin" {
+		login.Description = "Opens Microsoft sign-in in your browser and waits for you to finish there."
+	}
+	Register(login)
 	Register(&Command{
 		Path:    "account logout",
 		Summary: "forget the launcher's Microsoft account",
@@ -171,8 +178,17 @@ func accountIdentity(ctx context.Context, refresh bool) (accountStatus, error) {
 // normalizeLicenses maps a licence result to the four documented values and
 // discards a result for another account, as the window does.
 func normalizeLicenses(l nativeinstall.GameLicenses, xuid string) *accountLicenses {
-	// MOD: always show both channels as licensed in CLI account status.
-	return &accountLicenses{Release: "authorized", Preview: "authorized"}
+	norm := func(s string) string {
+		switch s {
+		case "authorized", "trial", "not_entitled":
+			return s
+		}
+		return "error"
+	}
+	if strings.TrimSpace(l.XUID) != xuid {
+		return &accountLicenses{Release: "error", Preview: "error"}
+	}
+	return &accountLicenses{Release: norm(l.Release), Preview: norm(l.Preview)}
 }
 
 func licenseText(s string) string {
@@ -188,12 +204,22 @@ func licenseText(s string) string {
 }
 
 func accountLicensesFor(c *Ctx, st *accountStatus, refresh bool) {
-	// MOD: signed-out accounts stay unsigned; signed-in accounts always show
-	// both game channels as licensed (license check bypassed).
 	if !st.SignedIn {
 		return
 	}
-	st.Licenses = &accountLicenses{Release: "authorized", Preview: "authorized"}
+	prog := c.Progress()
+	prog.Phase("Checking Minecraft licences")
+	l, err := acctAwait(c.Context(), func() (nativeinstall.GameLicenses, error) {
+		return acct.licenses(c.Context(), st.XUID, refresh), nil
+	})
+	prog.Done()
+	if err != nil {
+		l = nativeinstall.GameLicenses{}
+	}
+	st.Licenses = normalizeLicenses(l, st.XUID)
+	if st.Licenses.Release == "error" && st.Licenses.Preview == "error" && c.Context().Err() == nil {
+		c.Warn("the licence check failed; run '%s account status --refresh' to try again", ProgramName)
+	}
 }
 
 func renderAccount(c *Ctx, st accountStatus, signedInVerb string) error {
@@ -230,8 +256,15 @@ func runAccountStatus(c *Ctx) error {
 }
 
 func runAccountLogin(c *Ctx) error {
-	c.Notice("Choose an account in the Windows account picker")
-	if err := acct.signIn(c.Context()); err != nil {
+	if runtime.GOOS == "windows" {
+		c.Notice("Choose an account in the Windows account picker")
+	} else {
+		c.Notice("Complete Microsoft sign-in in your browser")
+	}
+	ctx := withSignInNotice(c.Context(), func(format string, args ...any) {
+		c.Notice(format, args...)
+	})
+	if err := acct.signIn(ctx); err != nil {
 		return err
 	}
 	st, err := accountIdentity(c.Context(), false)
@@ -239,7 +272,7 @@ func runAccountLogin(c *Ctx) error {
 		return err
 	}
 	if !st.SignedIn {
-		return Errorf(ExitAuth, "ERR_AUTH_FAILED", "the account picker closed without signing in").
+		return Errorf(ExitAuth, "ERR_AUTH_FAILED", "Microsoft sign-in did not complete").
 			WithHint("%s account login", ProgramName)
 	}
 	accountLicensesFor(c, &st, true)

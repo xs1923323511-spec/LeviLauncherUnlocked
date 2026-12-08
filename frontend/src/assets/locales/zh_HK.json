@@ -1,4 +1,10 @@
 {
+  "file_open": {
+    "target": "目標實例",
+    "isolated": "內容將匯入此實例的獨立遊戲資料。",
+    "shared": "內容將匯入相容實例共用的遊戲資料。",
+    "target_missing": "所選實例已無法使用。"
+  },
   "app": {
     "administrator": "管理員",
     "administrator_description": "目前以管理員權限執行，登入將直接使用 Windows 身分驗證；如需選擇帳戶，請以一般權限重新啟動。",
@@ -14,8 +20,6 @@
     "home": "首頁",
     "local_install": "本機安裝",
     "mods": "模組",
-    "mod_details": "模組詳情",
-    "package_details": "套件詳情",
     "updating": "啟動器更新"
   },
   "theme": {
@@ -23,7 +27,7 @@
   },
   "launcherpage": {
     "launch_button": "啟動",
-    "content_manage": "內容管理",
+    "content_manage": "資源管理",
     "go_version_settings": "實例設定",
     "manage_versions": "實例列表",
     "search_versions": "搜尋實例名稱或遊戲版本",
@@ -84,9 +88,16 @@
     "loader_migration": {
       "title": "正在更新載入器",
       "body": "正在將已安裝的實例適配至新版 LeviLauncher 載入器。此操作只會執行一次，請稍候…",
-      "preparing": "正在準備更新…"
+      "preparing": "正在準備更新…",
+      "failed": "將實例遷移到新模組載入方式的一次性操作失敗了。實例本身未被改動。"
     },
     "mclaunch": {
+      "preparing": {
+        "title": "正在準備 Minecraft",
+        "vcruntime": "正在安裝 Visual C++ 執行階段…",
+        "gameinput": "正在安裝 GameInput…",
+        "runtime": "正在準備 Wine 相容元件…"
+      },
       "loading": {
         "title": "正在啟動 Minecraft",
         "body": "正在等待遊戲視窗出現，請稍候…"
@@ -138,7 +149,7 @@
       "launch_dependencies": "若缺少 GameInput、Visual C++ 執行庫或 Gaming Services，LeviLauncher 會在啟動前引導你完成安裝。",
       "mods_card": "Mods 卡片會顯示目前實例已啟用的模組，並可一鍵進入完整 Mods 頁面。",
       "content_counts_card": "內容管理卡片會顯示世界、資源包和行為包數量，點擊對應列可直接進入頁面。",
-      "content_download_sources": "下載卡片可直接進入 CurseForge 和 LeviMC 模組，方便在啟動器內取得內容。",
+      "content_download_sources": "下載卡片可直接進入資源市場（LeviMC 和 CurseForge），方便在啟動器內取得內容。",
       "settings_personalize": "可在設定中調整主題、配色、背景等外觀選項，讓啟動器更符合你的使用習慣。",
       "settings_storage_path": "你可以在設定中修改儲存路徑；遷移或保存內容前，請先確認目標目錄可寫。",
       "download_mirror": "如果下載速度較慢，可在設定中切換鏡像源或檢查相關網路選項。",
@@ -152,7 +163,8 @@
     "content": {
       "none": "尚未安裝模組"
     },
-    "manage": "管理模組"
+    "manage": "管理模組",
+    "by_author": "作者 {{author}}"
   },
   "download_manager": {
     "install_prompt": {
@@ -167,11 +179,28 @@
     "unknown_file": "未知檔案",
     "actions": {
       "retry": "重試"
+    },
+    "queue": {
+      "added": "已加入下載佇列",
+      "queued": "排隊中",
+      "paused": "已暫停",
+      "pause": "暫停",
+      "resume": "繼續"
+    },
+    "upgrade_prompt": {
+      "title": "下載完成",
+      "confirm": "升級實例",
+      "description": "{{version}} 已下載完成，現在把 {{name}} 升級到這個版本嗎？"
+    },
+    "indicator": {
+      "tooltip": "下載：{{active}} 個進行中，{{queued}} 個排隊，{{paused}} 個暫停"
     }
   },
   "updating": {
     "title": "正在更新 LeviLauncher",
     "body": "正在請求管理員權限並執行更新。更新期間請勿關閉視窗。",
+    "body_mac": "正在下載 macOS 安裝磁碟映像。開啟後請結束啟動器，並將 LeviLauncher 拖到「應用程式」資料夾。",
+    "mac_installer_opened": "已在 Finder 開啟安裝磁碟映像。請結束 LeviLauncher，並將新版應用程式拖到「應用程式」資料夾以完成更新。",
     "failed_title": "更新失敗",
     "phase": {
       "download": "下載更新包",
@@ -297,7 +326,21 @@
         "hint": "預設使用安裝包目錄中已下載的檔案"
       },
       "levilamina_unsupported": "此遊戲版本不支援 LeviLamina",
-      "title": "安裝"
+      "title": "安裝",
+      "wine_bridge_label": "同時安裝 LeviWineBridge",
+      "wine_bridge_recommended": "推薦",
+      "wine_bridge_desc": "最佳化 macOS 遊玩體驗：啟動器內 Xbox 登入、防止視角甩動與 Cmd 快捷鍵修復、原生終端控制台及中文字型修復。",
+      "wine_bridge_checking": "正在檢查 LeviWineBridge 相容性…",
+      "wine_bridge_incompatible": "暫未支援所選的 LeviLamina 版本。",
+      "wine_bridge_unavailable": "暫時無法取得 LeviWineBridge 版本資訊，可重試或稍後於模組目錄安裝。",
+      "wine_bridge_installing": "正在安裝 LeviWineBridge…",
+      "wine_bridge_failed_toast": "遊戲與 LeviLamina 已安裝完成，但 LeviWineBridge 安裝失敗。",
+      "wine_bridge_failed_title": "LeviWineBridge 安裝未完成",
+      "wine_bridge_failed_body": "遊戲與 LeviLamina 已就緒，你可以直接啟動遊戲，或稍後前往模組目錄重新安裝 LeviWineBridge。",
+      "wine_bridge_open_catalog": "前往安裝 LeviWineBridge",
+      "pending_mod_hint": "實例建立後將安裝 {{name}} {{version}}。",
+      "pending_mod_installing": "正在安裝 {{name}}…",
+      "pending_mod_failed_title": "實例已建立，但 {{name}} 安裝失敗"
     },
     "customappx": {
       "modal": {
@@ -326,11 +369,244 @@
     }
   },
   "settings": {
+    "wine": {
+      "runtime": "Wine 執行環境",
+      "configuration": "圖形與畫質",
+      "advanced": "進階與維護",
+      "advanced_desc": "相容性、執行緒排程、著色器快取與手動路徑",
+      "manual_paths": "手動路徑",
+      "backend_options": "幀率上限和 MetalFX 適用於 Mullion、D3DMetal 和 VKD3D-Proton。",
+      "metalsharp_options": "幀率上限、MetalFX 和 Metal HUD 需要 MetalSharp Wine。",
+      "download_source": "下載來源",
+      "proxy_preset": "代理預設",
+      "in_use": "使用中",
+      "unsupported": "不受支援",
+      "managed": {
+        "run_in_background": "在背景執行",
+        "show_progress": "查看安裝進度",
+        "show_result": "查看安裝結果",
+        "continue_install": "繼續安裝",
+        "not_configured": "尚未設定 Wine",
+        "install": "安裝 MetalSharp Wine",
+        "retry": "重試安裝 Wine",
+        "failed": "Wine 安裝失敗",
+        "ready": "Wine 已準備並選用",
+        "progress": "正在準備 Wine",
+        "required": "請先設定 Wine，再安裝 Minecraft。",
+        "open_settings": "前往 Wine 設定",
+        "mirror_desc": "Wine 下載優先使用 GitHub 鏡像，鏡像失敗時自動嘗試 GitHub 原始網址。",
+        "rosetta_title": "安裝 Rosetta",
+        "rosetta_body": "配備 Apple 晶片的 Mac 需要 Rosetta 才能透過 Wine 執行 Windows 遊戲。按下「同意並安裝」即表示同意 Apple 的 Rosetta 軟件許可。安裝後 Levi 會自動繼續。",
+        "rosetta_info": "查看 Apple 的 Rosetta 安裝說明",
+        "rosetta_confirm": "同意並安裝",
+        "stage": {
+          "rosetta": "檢查 Rosetta",
+          "runtime": "下載並驗證 MetalSharp Wine",
+          "extract": "解壓縮已簽署的執行環境",
+          "initialize": "初始化 Wine 容器",
+          "select": "驗證並選用 Wine"
+        },
+        "status": {
+          "working": "正在處理",
+          "installing": "正在安裝 Rosetta。如果 macOS 顯示提示，請確認。",
+          "downloading": "正在下載",
+          "verifying": "正在校驗 SHA-256",
+          "fallback": "鏡像連線失敗，正在嘗試 GitHub 原始網址。",
+          "done": "完成",
+          "dependencies": "正在安裝 Minecraft 相依項目",
+          "skipped": "已略過"
+        },
+        "upgrade": "升級至 MetalSharp Wine",
+        "legacy": "目前使用 Sikarugir。升級會建立獨立的 MetalSharp Wine 容器，舊執行環境仍可選用。",
+        "cleanup_legacy": "清理舊執行環境",
+        "cleanup_legacy_desc": "磁碟上仍保留未使用的舊 Sikarugir 執行環境（{{size}}），可安全刪除以釋放空間，不會影響世界存檔和模組。",
+        "cleanup_legacy_done": "已清理舊 Sikarugir 執行環境。",
+        "update_to": "更新至 {{version}}",
+        "version_label": "線上版本",
+        "version_latest": "最新",
+        "version_installed": "已安裝",
+        "version_desc": "選擇並切換指定版本的 MetalSharp Wine。更新或切換不會刪除你的 Wine 容器、存檔或登入狀態。",
+        "update_available_desc": "有新版本 {{latest}} 可用（目前已安裝：{{current}}）。更新會重新整理執行環境並保留容器與登入狀態。",
+        "refresh_versions": "重新整理",
+        "switch_version": "切換版本",
+        "install_version": "安裝此版本",
+        "installed_versions": "已安裝版本",
+        "installed_total": "共 {{count}} 個版本 · {{size}}",
+        "delete_version": "刪除",
+        "delete_confirm_title": "刪除舊版 MetalSharp Wine？",
+        "delete_confirm_body": "將刪除 MetalSharp Wine {{version}}（可釋放約 {{size}} 空間）。共享的 Wine 容器、存檔與登入狀態不會受影響。",
+        "version_switched": "已切換至 MetalSharp Wine {{version}}。",
+        "version_removed": "已刪除 MetalSharp Wine {{version}}。",
+        "version_manager": "MetalSharp Wine 版本管理",
+        "summary_update": "可更新至 {{latest}}",
+        "summary_cleanup": "可清理舊版本",
+        "summary_up_to_date": "已是最新"
+      },
+      "errors": {
+        "ERR_WINE_DOWNLOAD_STALLED": "下載長時間沒有進度，請重試以繼續下載。",
+        "ERR_WINE_INVALID_GITHUB_PROXY": "請輸入有效的 HTTP 或 HTTPS 代理網址。",
+        "ERR_WINE_ROSETTA_INSTALL": "Rosetta 安裝失敗，請檢查網絡或 macOS 權限後重試。",
+        "ERR_WINE_INSTALL_BUSY": "Wine 正在安裝。",
+        "ERR_WINE_ASSET_CHECKSUM": "下載檔案校驗失敗，請重試下載。",
+        "ERR_WINE_CONTAINER_INIT": "Wine 容器初始化未完成，請重試。",
+        "ERR_WINE_UNSUPPORTED_ARCH": "MetalSharp Wine 需要配備 Apple 晶片的 Mac。",
+        "ERR_WINE_UNSUPPORTED_OS": "MetalSharp Wine 需要 macOS 15 或更新版本。",
+        "ERR_WINE_GRAPHICS_BACKEND_UNAVAILABLE": "所選圖形後端無法使用。",
+        "ERR_WINE_RUNTIME_SIGNATURE": "未能驗證 MetalSharp Wine 的簽署。",
+        "ERR_WINE_ACCOUNT_MIGRATION": "未能複製舊 Wine 容器的帳戶快取。",
+        "ERR_WINE_LEGACY_SETTINGS": "無法讀取目前的 Wine 設定，已保留舊執行環境。",
+        "ERR_WINE_LEGACY_IN_USE": "請先切換至其他 Wine 執行環境，再清理舊 Sikarugir 執行環境。",
+        "ERR_WINE_RELEASE_NOT_FOUND": "找不到指定的 MetalSharp Wine 版本。",
+        "ERR_WINE_VERSION_IN_USE": "無法刪除目前使用中的 MetalSharp Wine 版本，請先切換至其他版本。",
+        "ERR_WINE_VERSION_INVALID": "所選的 MetalSharp Wine 路徑無效。"
+      },
+      "setup": {
+        "next": "下一步",
+        "back_to_list": "返回 Wine 清單",
+        "title": "設定 Wine",
+        "ready": "Wine 已就緒",
+        "change": "更換 Wine",
+        "keep_current": "繼續使用目前的 Wine",
+        "choose_or_install": "選擇現有的 Wine 環境，或安裝 Wine 來執行 Minecraft。",
+        "rescan": "重新掃描",
+        "manual": "手動選擇路徑…",
+        "needs_prefix": "容器未初始化",
+        "use": "使用此 Wine",
+        "install_help": "在 Wine 設定中安裝 MetalSharp Wine。",
+        "install_next": "安裝完成後選擇新執行環境。",
+        "terminal_started": "安裝完成後選擇新執行環境。",
+        "skip": "稍後設定",
+        "save_next": "儲存並繼續"
+      },
+      "scan": "掃描本機 Wine",
+      "install": "安裝 Wine…",
+      "found": "找到 {{count}} 個 Wine 安裝",
+      "empty": "未找到 Wine。",
+      "use": "選擇",
+      "install_terminal": "在終端機中安裝",
+      "install_instructions": "官方安裝說明",
+      "install_help": "在 Wine 設定中安裝 MetalSharp Wine。",
+      "install_manual": "開啟官方安裝說明。",
+      "installer_started": "已在終端機開啟安裝程式。",
+      "title": "Wine",
+      "app": "Wine 應用程式（可選）",
+      "executable": "Wine 執行檔",
+      "prefix": "Wine 容器目錄（prefix）",
+      "choose": "選擇…",
+      "choose_path": "選擇{{field}}",
+      "graphics": "圖形後端",
+      "graphics_auto": "執行環境預設",
+      "graphics_auto_mullion": "自動（Mullion）",
+      "graphics_auto_metalsharp": "自動（D3DMetal）",
+      "graphics_d3dmetal": "D3DMetal",
+      "graphics_wined3d": "WineD3D（OpenGL）",
+      "sync": "同步方式",
+      "sync_auto": "執行環境預設",
+      "sync_msync": "MSync",
+      "sync_esync": "ESync",
+      "sync_none": "關閉",
+      "left_command_is_ctrl": "左側 Command 映射為 Ctrl",
+      "left_command_is_ctrl_desc": "在遊戲內將左 ⌘ 映射為 Ctrl（支援 ⌘+C/V、疾跑與 ⌘+Q 丟棄整組物品並防誤觸退出；同時將左 Option 映射為 Alt）。",
+      "save": "儲存",
+      "check": "檢查版本",
+      "reload": "重新讀取",
+      "working": "正在檢查 Wine 設定",
+      "saved": "已儲存。",
+      "checked": "{{version}}",
+      "graphics_mullion": "Mullion (Metal)",
+      "graphics_vkd3d": "VKD3D-Proton (Vulkan)",
+      "d3dmetal_version": "D3DMetal 版本",
+      "d3dmetal_version_auto": "自動（推薦）",
+      "d3dmetal_version_gptk4": "GPTK 4（Beta）",
+      "d3dmetal_version_gptk3": "GPTK 3（穩定）",
+      "group_rendering": "渲染與幀率",
+      "group_scheduling": "CPU 排程與相容",
+      "group_maintenance": "排障與維護",
+      "metal3_mode": "Metal 3 相容模式（推薦）",
+      "metal3_mode_desc": "在 macOS 27+ 上優先使用更穩定的 Metal 3 路徑；僅測試 Metal 4 時關閉。",
+      "retina_mode": "Retina 原生解像度",
+      "retina_mode_desc": "按 2× 實體解像度渲染，開啟時自動搭配合適的升頻與面板像素限制。",
+      "retina_d3dmetal_warn": "Retina 模式按 4 倍像素量渲染，建議搭配 MetalFX 效能（2.0×，D3DMetal 下需安裝 LeviWineBridge）或直接關閉 Retina 以確保穩幀。",
+      "retina_quality_warn": "Retina 2× 搭配畫質（1.33×）實際仍需渲染約 2.3×–2.4× 像素量，容易導致 GPU 過載並觸發 VSync 幀時間毛刺。",
+      "retina_off_warn": "Retina 2× 未開啟 MetalFX 時會按 4 倍像素量渲染，GPU 壓力極高且容易掉幀。",
+      "retina_no_upscale_warn": "Retina 2× 會按 4 倍像素量渲染，且目前後端不支援 MetalFX 升頻，可能影響幀率穩定性。",
+      "retina_performance_tip": "已啟用推薦的 Retina 組合：內部維持約 1× 邏輯像素渲染，同時透過 MetalFX 2.0× 輸出清晰的 Retina 畫面。",
+      "retina_balanced_tip": "Retina 2× 搭配平衡（1.5×）約需渲染 1.8× 像素量；若開啟光影後幀時間波動，建議改用效能（2.0×）或關閉 Retina。",
+      "standard_performance_tip": "未開啟 Retina 時，效能（2.0×）會按 1/4 像素渲染，畫面偏糊；標準解像度下建議關閉或使用畫質（1.33×）。",
+      "d3dmetal4_metalfx_unavailable": "啟用 Metal 3 相容模式後，即可在 D3DMetal 下使用啟動器的 MetalFX 縮放。",
+      "d3dmetal_metalfx_tip": "D3DMetal 使用原生 MetalFX 空間縮放。自訂倍率需要 LeviWineBridge。在 Retina 顯示器上啟用 Retina 後，2.0× 可獨立使用。",
+      "action_use_performance": "改用效能（2.0×）",
+      "action_disable_retina": "關閉 Retina",
+      "action_enable_metal3": "啟用 Metal 3 相容模式",
+      "metal_fx": "MetalFX 空間升頻",
+      "metal_fx_desc": "使用 Mullion、D3DMetal 或 VKD3D-Proton 時啟用 MetalFX 空間升頻。",
+      "metal_fx_off": "關閉",
+      "metal_fx_quality": "畫質（1.33×）",
+      "metal_fx_balanced": "平衡（1.5×）",
+      "metal_fx_performance": "效能（2.0×）",
+      "metal_fx_ultra_performance": "超效能（2.5×）",
+      "metal_fx_extreme": "極致效能（3.0×）",
+      "metal_fx_max": "極限（4.0×）",
+      "metal_fx_sharpness": "MetalFX 銳化",
+      "metal_fx_panel_limit": "按面板像素限制 MetalFX 輸出",
+      "metal_fx_panel_limit_desc": "當 macOS 的 Retina 背板大於實體面板時，盡可能按視窗實際涵蓋的面板像素輸出。下次啟動遊戲時生效。",
+      "metal_fx_sharpness_auto": "自動（按倍率自動調整）",
+      "metal_fx_sharpness_0": "關閉（0%）",
+      "metal_fx_sharpness_10": "輕度（10%）",
+      "metal_fx_sharpness_15": "適中（15%）",
+      "metal_fx_sharpness_25": "較強（25%）",
+      "metal_fx_sharpness_35": "強（35%）",
+      "metal_hud": "Metal 效能 HUD",
+      "metal_hud_desc": "在支援的遊戲中顯示 Metal 效能疊層。",
+      "max_fps": "幀率上限",
+      "default_fps": "遊戲預設",
+      "unlimited_fps": "無限制",
+      "vsync": "垂直同步（VSync）",
+      "vsync_auto": "跟隨遊戲",
+      "vsync_on": "強制開啟",
+      "vsync_off": "強制關閉",
+      "frame_pacing_tip": "在原生 Metal 呈現層（CAMetalLayer）精確控制步調與 VSync，可繞過遊戲內 >60 幀滑桿重設。",
+      "vsync_off_tip": "已強制關閉原生 Metal 垂直同步。建議搭配「幀率上限」（如 60 或 120 FPS）獲得平直幀時間曲線並避免 GPU 空轉。",
+      "thread_qos": "執行緒效能核心排程",
+      "thread_qos_desc": "控制 Wine 執行緒的 macOS QoS 排程等級。平衡適合大多數機型；無風扇 MacBook Air 發熱降頻時可改為系統預設。",
+      "thread_qos_balanced": "平衡（推薦）",
+      "thread_qos_aggressive": "進取（適合主動散熱機型）",
+      "thread_qos_default": "系統預設（較低發熱）",
+      "rosetta_avx": "Rosetta AVX/AVX2 加速",
+      "rosetta_avx_desc": "在 Rosetta 2 下向遊戲開放 AVX/AVX2 指令集以提升效能；如特定版本或模組閃退可關閉排查。",
+      "compat_debug_log": "相容層除錯日誌",
+      "compat_debug_log_desc": "將 xgameruntime 與 WinRT 詳細呼叫日誌寫入 C:\\xgr.log 和 C:\\mcwinrt.log，日常遊玩請保持關閉。",
+      "shader_cache": "著色器快取",
+      "shader_cache_size": "目前佔用 {{size}}。升級版本或遇到破圖、崩潰時可清理重建。",
+      "shader_cache_empty": "目前著色器快取為空。",
+      "shader_cache_clear": "清理快取",
+      "shader_cache_cleared": "已清理 Wine 著色器快取。",
+      "kill_wine": "終止 Wine 背景程序",
+      "kill_wine_desc": "遊戲無回應或異常退出後，強制結束目前容器殘留的 wineserver 與 Wine 程序。",
+      "kill_wine_action": "終止程序",
+      "kill_wine_done": "已終止 Wine 背景程序。",
+      "ray_tracing": "光線追蹤（RTX / DXR）",
+      "ray_tracing_desc": "開啟 DirectX 光線追蹤（遊戲內需載入 RTX 資源包），並自動連動 MetalFX 時域超分。",
+      "ray_tracing_gptk4_desc": "GPTK 4 光追需配合新版 LeviWineBridge 模組；未安裝時請改用「自動」或「GPTK 3」。",
+      "dlss": "MetalFX 時域超分（Temporal）",
+      "dlss_desc": "透過 Apple MetalFX 時域超分接管光追渲染縮放，關閉後將回退到空間升頻。",
+      "dlss_quality": "MetalFX 時域超分檔位",
+      "dlss_quality_ultra_performance": "超級效能（33%）",
+      "dlss_quality_performance": "效能（50%）",
+      "dlss_quality_balanced": "平衡（58%）",
+      "dlss_quality_quality": "畫質（67%）",
+      "dlss_quality_dlaa": "原生抗鋸齒（100%）",
+      "dlss_quality_auto": "跟隨遊戲預設",
+      "dlss_supersedes_metalfx_tip": "已由 MetalFX 時域超分（Temporal）接管縮放，空間 MetalFX 升頻已自動暫停以避免雙重縮放；CAS 銳化仍可獨立調節。",
+      "dlss_d3dmetal_bridge_tip": "在 D3DMetal 下選擇非「畫質」檔位需要安裝 LeviWineBridge（否則 Apple GPTK 保持預設畫質 67%）。空間 MetalFX 升頻已自動暫停。",
+      "dlss_panel_limit_desc": "當 macOS 的 Retina 背板大於實體面板像素時，透過 LeviWineBridge 將 MetalFX 時域超分輸出及內部 RTX 光追解像度限制在實體面板像素內，減少多餘渲染開銷。下次啟動遊戲時生效。"
+    },
     "layout": {
       "title_navbar": "使用頂部導航欄",
       "desc_navbar": "開啟後使用頂部導航欄代替默認的垂直側邊欄"
     },
     "tabs": {
+      "wine": "Wine",
       "general": "基礎設定",
       "personalization": "個性化",
       "components": "套件管理",
@@ -377,7 +653,7 @@
         "body": "這將把內容路徑重設為預設位置。確定要繼續嗎？"
       }
     },
-    "lip": {
+    "packages": {
       "title": "清理快取",
       "desc": "若套件下載失敗，可清理套件管理器的快取。",
       "cache_clean_button": "清理快取",
@@ -541,6 +817,12 @@
       "on_exit_close": "關閉啟動器",
       "minimize_to_tray": "關閉視窗時隱藏到系統匣",
       "minimize_to_tray_desc": "點擊關閉按鈕時將啟動器隱藏到系統匣，而不是結束；最小化按鈕仍最小化到工作列"
+    },
+    "troubleshoot": {
+      "title": "故障排查",
+      "desc": "檢查啟動器依賴的執行庫、Windows 設定、網路、代理和帳戶授權。最多耗時一分鐘，不會更改任何設定。",
+      "mac_desc": "檢查 Wine、Rosetta、遊戲執行階段、網絡和帳戶授權。診斷期間不會修改設定。",
+      "run": "執行診斷"
     }
   },
   "downloadmodal": {
@@ -639,7 +921,8 @@
     "remove": "移除",
     "tip": "提示",
     "feature_unavailable": "該功能暫時不可用",
-    "unknown": "未知"
+    "unknown": "未知",
+    "import_resources": "匯入資源"
   },
   "useravatar": {
     "xbox_live": "Xbox Live",
@@ -654,6 +937,8 @@
       "error": "檢查失敗",
       "description": "登入後會自動檢查正式版與預覽版的授權狀態。點擊重新整理可再次檢查。"
     },
+    "sign_out": "登出",
+    "signout_failed": "登出失敗",
     "sign_in": "登入 Microsoft 帳戶",
     "switch_account": "切換帳戶",
     "signin_failed": "Microsoft 帳戶登入失敗"
@@ -688,8 +973,6 @@
     "sort_time": "時間",
     "sort_asc": "由上至下",
     "sort_desc": "由下至上",
-    "drop_hint": "拖入 .mcworld/.mcpack/.mcaddon 以匯入",
-    "import_button": "匯入",
     "transfer_resources_button": "轉移內容",
     "transfer_resources_title": "轉移內容到其他實例",
     "transfer_resources_body_overview": "目前實例中的全部資源包、行為包、面板包與世界都會複製到目標實例。請選擇目標實例。",
@@ -740,7 +1023,8 @@
     "sort_old_new": "由舊到新",
     "sort_new_old": "由新到舊",
     "previous_screenshot": "上一張螢幕擷圖",
-    "next_screenshot": "下一張螢幕擷圖"
+    "next_screenshot": "下一張螢幕擷圖",
+    "packages": "全部套件"
   },
   "versions": {
     "info": {
@@ -801,7 +1085,7 @@
         "archive_label": "備份檔案",
         "location_label": "保存位置",
         "open_dir": "打開目錄",
-        "lip_summary": "已識別 {{count}} 個由套件管理器管理的模組套件：{{summary}}",
+        "pkg_summary": "已識別 {{count}} 個由套件管理器管理的模組套件：{{summary}}",
         "mode": {
           "safe": {
             "label": "安全模式"
@@ -819,7 +1103,7 @@
           "confirm": "開始還原",
           "scope_section_title": "還原範圍",
           "created_at": "建立時間",
-          "lip_summary": "偵測到 {{count}} 個模組套件，還原時會嘗試自動補裝。",
+          "pkg_summary": "偵測到 {{count}} 個模組套件，還原時會嘗試自動補裝。",
           "conflict_loading": "正在掃描還原衝突，請稍候…",
           "conflict_summary": "發現 {{count}} 處與目前實例衝突的內容，請逐項選擇要保留備份版本還是目前版本。",
           "conflict_empty": "目前所選範圍沒有發現衝突，可以直接還原。",
@@ -909,7 +1193,56 @@
         "ll_select_guidance": "請選擇你要安裝、升級、降級或重裝的 LeviLamina 版本。",
         "ll_remove_confirm_title": "確認移除 LeviLamina",
         "ll_remove_confirm_body": "將從目前實例中移除 LeviLamina。",
-        "ll_remove_confirm_warning": "此操作不可復原。"
+        "ll_remove_confirm_warning": "此操作不可復原。",
+        "wine_bridge_status_enabled": "已啟用",
+        "wine_bridge_status_disabled": "已停用",
+        "wine_bridge_status_not_installed": "未安裝",
+        "wine_bridge_requires_ll": "請先安裝 LeviLamina 後再安裝 LeviWineBridge。",
+        "wine_bridge_view_details": "檢視詳情",
+        "wine_bridge_install": "安裝",
+        "wine_bridge_install_success": "LeviWineBridge 已安裝。",
+        "wine_bridge_update_success": "LeviWineBridge 已更新。",
+        "wine_bridge_install_failed": "LeviWineBridge 安裝失敗。",
+        "wine_bridge_enable_success": "LeviWineBridge 已啟用。",
+        "wine_bridge_enable_failed": "啟用 LeviWineBridge 失敗。"
+      },
+      "upgrade": {
+        "title": "更換遊戲版本",
+        "hint": "把這個實例的遊戲檔案換成同一頻道的其他版本。世界、資源包、模組和設定都會留在實例中。",
+        "section_body": "目前為 {{version}}。直接升級或降級，不必新建實例再重新設定。",
+        "button": "更換版本",
+        "modal_title": "更換 {{name}} 的版本",
+        "modal_body": "目前版本：{{version}}。選擇要切換到的版本。尚未下載的版本會在背景下載，期間可以繼續使用啟動器。",
+        "search": "搜尋版本",
+        "list_label": "可用版本",
+        "loading": "正在載入版本…",
+        "empty": "此頻道沒有其他可用版本。",
+        "downloaded": "已下載",
+        "downloading": "下載中",
+        "download": "背景下載",
+        "download_hint": "這個版本還沒有下載。先在背景下載，完成後回到這裡（或在完成提示中）進行升級。",
+        "newer": "較新",
+        "older": "較舊",
+        "confirm": "立即升級",
+        "confirm_downgrade": "立即降級",
+        "downgrade_warning": "這是較舊的版本。在新版本中開過的世界，在舊版本中可能無法載入或損壞。請保持勾選備份。",
+        "backup_first": "先備份整個實例",
+        "backup_hint": "在任何改動前，把實例的隔離遊戲資料和模組打包成 zip 存到 Backups\\Instances。",
+        "progress_label": "正在升級",
+        "phase_backup": "正在備份實例…",
+        "phase_prepare": "正在準備…",
+        "phase_extract": "正在安裝 {{version}}…",
+        "success_title": "版本已更換",
+        "success_body": "{{name}} 已從 {{from}} 換成 {{to}}，資料、模組和設定都已保留。",
+        "backup_saved": "備份：{{path}}",
+        "delta_confirm": "升級（只下載變動部分）",
+        "download_full": "下載完整安裝包",
+        "delta_hint": "這個版本還沒有下載。啟動器可以用此實例現有的檔案，只下載有變動的區塊來組出新版本（通常只佔完整安裝包的一部分），並以微軟的安裝包簽章驗證。也可以改為在背景下載完整安裝包。",
+        "delta_phase_verify": "正在驗證 {{version}} 的安裝包簽章…",
+        "delta_phase_compare": "正在與實例現有檔案比對…",
+        "delta_phase_download": "正在下載 {{version}} 的變動區塊…",
+        "delta_phase_finish": "正在完成安裝…",
+        "delta_detail": "沿用 {{reused}} / {{total}} · 已下載 {{downloaded}} / {{toDownload}}"
       }
     },
     "logo": {
@@ -961,7 +1294,7 @@
     "ERR_LL_NOT_SUPPORTED": "目前的遊戲版本不支援 LeviLamina",
     "ERR_FETCH_LL_DB": "取得 LeviLamina 版本資料失敗",
     "ERR_INVALID_VERSION_FORMAT": "遊戲版本格式無效",
-    "ERR_LIP_INSTALL_FAILED": "安裝 LeviLamina 失敗",
+    "ERR_LEVILAMINA_INSTALL_FAILED": "安裝 LeviLamina 失敗",
     "ERR_NAME_EXISTS": "名稱已存在",
     "ERR_INVALID_NAME": "無效的名稱",
     "ERR_ICON_DECODE": "圖示解析失敗",
@@ -979,19 +1312,22 @@
     "ERR_INHERIT_TYPE_MISMATCH": "兩個實例類型不同，無法繼承資料",
     "ERR_INHERIT_COPY_FAILED": "複製繼承資料失敗",
     "ERR_NO_GAME_DATA": "目前來源沒有任何遊戲資料",
+    "ERR_GAMEINPUT_INSTALL": "無法在目前的 Wine 環境中安裝 GameInput。",
     "ERR_VCRUNTIME_MISSING": "缺少必要的執行庫。請安裝 Microsoft Visual C++ 執行庫後重試。",
     "ERR_SHORTCUT_CREATE_FAILED": "建立桌面捷徑失敗",
     "ERR_UNREGISTER_FAILED": "取消註冊失敗",
     "ERR_NOT_REGISTERED_THIS_VERSION": "此實例尚未註冊到系統",
     "ERR_DEV_MODE_REQUIRED": "系統未開啟開發者模式，且自動開啟失敗。請手動開啟開發者模式後重試。",
-    "ERR_LIP_PACKAGE_INVALID_IDENTIFIER": "套件識別碼無效",
-    "ERR_LIP_PACKAGE_VERSION_REQUIRED": "必須指定套件的版本",
-    "ERR_LIP_PACKAGE_INSTALL_FAILED": "安裝套件失敗",
-    "ERR_LIP_PACKAGE_UNINSTALL_FAILED": "解除安裝套件失敗",
-    "ERR_LIP_PACKAGE_QUERY_FAILED": "查詢套件狀態失敗",
-    "ERR_LIP_CACHE_CLEAN_FAILED": "清理快取失敗",
-    "ERR_LIP_PACKAGE_REQUIRED_BY_DEPENDENTS": "此套件被其他已安裝 mod 依賴，暫時無法卸載",
-    "ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY": "此套件仍被其他已安裝的模組依賴，無法完全解除安裝；目前僅作為依賴保留，待不再被需要時會自動清理。",
+    "ERR_PKG_INVALID_IDENTIFIER": "套件識別碼無效",
+    "ERR_PKG_VERSION_REQUIRED": "必須指定套件的版本",
+    "ERR_PKG_LOCAL_NOT_FOUND": "找不到套件檔案或資料夾。",
+    "ERR_PKG_LOCAL_NOT_A_PACKAGE": "不是 LeviMC 套件（缺少 lip.toml）。",
+    "ERR_PKG_INSTALL_FAILED": "安裝套件失敗",
+    "ERR_PKG_UNINSTALL_FAILED": "解除安裝套件失敗",
+    "ERR_PKG_QUERY_FAILED": "查詢套件狀態失敗",
+    "ERR_PKG_CACHE_CLEAN_FAILED": "清理快取失敗",
+    "ERR_PKG_REQUIRED_BY_DEPENDENTS": "此套件為其他已安裝模組的相依項目，暫時無法解除安裝",
+    "ERR_PKG_DEMOTED_TO_DEPENDENCY": "此套件仍是其他已安裝模組的相依項目，無法完全解除安裝；目前僅作為相依項目保留，待不再被需要時會自動清理。",
     "ERR_LL_MANAGED_IN_VERSION_SETTINGS": "LeviLamina 只能在實例設定中管理",
     "ERR_INSTANCE_BACKUP_INSTANCE_NOT_FOUND": "未找到要備份的實例",
     "ERR_INSTANCE_BACKUP_NO_SCOPE": "請至少選擇一個備份範圍",
@@ -1010,9 +1346,9 @@
     "ERR_INSTANCE_BACKUP_RESTORE_CONFLICT_UNRESOLVED": "仍有還原衝突尚未處理，請先完成選擇。",
     "ERR_INSTANCE_BACKUP_RESTORE_INVALID_CONFLICT_RESOLUTION": "還原衝突處理方式無效，請重新檢查選擇。",
     "ERR_INSTANCE_BACKUP_RESTORE_FULL_REQUIRES_EMPTY_TARGET": "Minecraft Bedrock 完整備份只能還原到空白目標目錄",
-    "ERR_INSTANCE_BACKUP_RESTORE_LIP_INSTALL_FAILED": "部分由套件管理器管理的模組套件安裝失敗",
-    "ERR_INSTANCE_BACKUP_RESTORE_LIP_MISSING": "部分由套件管理器管理的模組套件未能還原",
-    "ERR_INSTANCE_BACKUP_RESTORE_LIP_VERSION_MISMATCH": "部分由套件管理器管理的模組套件版本與備份不一致",
+    "ERR_INSTANCE_BACKUP_RESTORE_PKG_INSTALL_FAILED": "部分由套件管理器管理的模組套件安裝失敗",
+    "ERR_INSTANCE_BACKUP_RESTORE_PKG_MISSING": "部分由套件管理器管理的模組套件未能還原",
+    "ERR_INSTANCE_BACKUP_RESTORE_PKG_VERSION_MISMATCH": "部分由套件管理器管理的模組套件版本與備份不一致",
     "ERR_AUTH_FAILED": "無法取得目前帳戶的下載授權。請檢查網路，並透過啟動器頭像重新整理帳戶後重試。",
     "ERR_AUTH_TIMEOUT": "登入逾時，請重試。",
     "ERR_AUTH_DEVICE_CACHE": "無法讀取裝置授權快取，請檢查目前 Windows 使用者與檔案權限。",
@@ -1038,7 +1374,7 @@
     "ERR_UWP_INVALID_VERSION": "UWP 版本資訊無效，請重新整理版本列表後重試。",
     "ERR_UWP_DOWNLOAD_URL": "無法從 Windows Update 取得 UWP 下載位址，請檢查網絡後重試。",
     "ERR_UWP_QUERY": "無法讀取 Windows 應用程式註冊資訊，請查看詳細錯誤後重試。",
-    "ERR_UWP_DEPENDENCY": "缺少此安裝包所需的 Windows 框架套件。請安裝與系統相符的 Microsoft.VCLibs 等依賴後重試；桌面版 Visual C++ 執行庫是另一個元件，無法替代它。",
+    "ERR_UWP_DEPENDENCY": "缺少此安裝包所需的 Windows 框架套件。請安裝與系統相符的 Microsoft.VCLibs 等相依元件後重試；桌面版 Visual C++ 執行庫是另一個元件，無法替代它。",
     "ERR_UWP_SYSTEM_VERSION": "此 UWP 套件需要較新的 Windows 版本。請更新 Windows 或改選相容的遊戲版本。",
     "ERR_UWP_DEVELOPER_MODE": "Windows 封鎖了開發套件註冊。請在 Windows 設定中啟用開發人員模式後重試。",
     "ERR_UWP_PACKAGE_CONFLICT": "系統中已有衝突的 Minecraft 應用程式註冊。啟動器會保留商店或外部安裝的註冊；請先備份遊戲內容，再透過 Windows 設定處理衝突後重試。",
@@ -1059,7 +1395,61 @@
     "ERR_UWP_INTEGRITY": "安裝包完整性檢查失敗，請重新下載。",
     "ERR_UWP_NOT_REGISTERED": "此實例尚未註冊到 Windows。請先選擇「註冊」，成功後再啟動。",
     "ERR_UWP_PREPARE": "無法為此實例準備系統註冊，請檢查實例資料夾權限後重試。",
-    "ERR_LIP_INVALID_GITHUB_PROXY": "請輸入有效的 HTTP(S) URL"
+    "ERR_PKG_INVALID_GITHUB_PROXY": "請輸入有效的 HTTP(S) URL",
+    "explain": {
+      "game_exited_early": "遊戲程序已啟動，但很快又退出了。常見原因是某個模組、附加包或資源包有問題，或遊戲檔案已損壞。",
+      "game_no_window": "遊戲程序在執行，卻一直沒有出現視窗。可能卡在載入某個模組，或缺少執行庫、顯示卡驅動有問題。",
+      "loader_activation": "無法為該實例準備模組載入器。請檢查實例資料夾是否完整且可寫，然後在實例設定中重新安裝 LeviLamina。",
+      "bad_executable": "遊戲主程式與當前系統不匹配或已損壞。請重新安裝該實例，或選擇適合你平台的版本。",
+      "access_denied": "Windows 拒絕訪問某個檔案或資料夾。請關閉可能佔用它的程式（包括防毒軟體），確認實例資料夾可寫，或以管理員身份執行啟動器。",
+      "file_in_use": "有檔案正被其他程式佔用，通常是遊戲本身或防毒軟體在掃描。請關閉遊戲以及訪問實例資料夾的程式後重試。",
+      "disk_full": "磁碟可用空間不足。請釋放空間，或將實例移到其他磁碟。",
+      "path_too_long": "某個檔案路徑對 Windows 來說太長。請把實例移到更短的目錄，或縮短實例名稱。",
+      "not_found": "缺少必需的檔案或資料夾。實例可能被移動、刪除或只安裝了一部分，請嘗試修復或重新安裝。",
+      "developer_mode": "此操作需要開啟 Windows 開發人員模式。請在「設定 > 系統 > 開發者選項」中開啟後重試。",
+      "dns": "無法解析伺服器域名。請檢查網路連線、DNS 或代理設定。",
+      "tls": "無法建立安全連線。請確認系統日期和時間正確，且沒有代理或安全軟體攔截連線。",
+      "timeout": "伺服器回應超時。請檢查網路，稍後重試，或在設定中啟用鏡像/代理。",
+      "connection": "與伺服器的連線被拒絕或中斷。請檢查網路、防火牆和代理設定後重試。",
+      "http_403": "伺服器拒絕了請求（HTTP 403）。該服務可能限制了你所在的網路地區，可嘗試在設定中啟用鏡像或代理。",
+      "http_404": "伺服器上找不到該檔案（HTTP 404）。它可能已被移除或改名，請重新整理列表後重試。",
+      "http_429": "伺服器正在限制請求頻率（HTTP 429）。請等待幾分鐘後重試。",
+      "http_5xx": "伺服器報告了內部錯誤，問題在伺服器一側，請稍後重試。",
+      "pkg_no_package": "沒有與該版本、該平台相符的套件。該模組可能尚未支援目前的遊戲版本。",
+      "pkg_already_installed": "該套件已經安裝。請使用「更新」而不是「安裝」。",
+      "pkg_conflict": "這些套件的版本要求相互衝突，無法同時安裝。請移除或更新衝突的模組後重試。",
+      "corrupt_download": "下載的檔案已損壞或不完整。請在設定中清理下載快取後重試。"
+    },
+    "ERR_UPGRADE_IN_USE": "實例檔案正在使用中。請關閉 Minecraft 以及開著實例資料夾的視窗或程式後重試。實例沒有任何改動。",
+    "ERR_UPGRADE_SWAP_FAILED": "無法替換遊戲檔案，實例已還原為原來的版本。",
+    "ERR_UPGRADE_PACKAGE_MISMATCH": "這個安裝包的類型（GDK/UWP）與實例不同。",
+    "ERR_UPGRADE_UWP_ONLY": "只有 UWP 實例可以原地更換版本。GDK 實例請把新版本安裝成新實例，再匯入這個實例的資料。",
+    "ERR_UPGRADE_CHANNEL_MISMATCH": "這個安裝包的頻道（正式版/預覽版）與實例不同。",
+    "ERR_UPGRADE_SAME_VERSION": "實例已經是這個版本。",
+    "ERR_UPGRADE_INSTANCE_NOT_FOUND": "找不到這個實例。",
+    "ERR_UPGRADE_INSTALLER_NOT_FOUND": "找不到已下載的安裝包，請重新下載。",
+    "ERR_UPGRADE_INSTALLER_NOT_SPECIFIED": "未選擇安裝包。",
+    "ERR_UWP_DELTA_UNAVAILABLE": "這個版本無法只下載變動部分來升級（伺服器或安裝包不支援），請改為下載完整安裝包。",
+    "ERR_UWP_DELTA_DOWNLOAD": "下載變動區塊失敗。請檢查網路後重試，實例沒有任何改動。",
+    "ERR_UNSUPPORTED_FILE": "不支援的檔案或資料夾。請匯入 .mcworld、.mcpack、.mcaddon、.mcmod、.zip、.toml、.dll 或資料夾。",
+    "ERR_FILE_NOT_FOUND": "找不到檔案或資料夾。",
+    "ERR_ARKE_GAME_UNSUPPORTED": "Arke 沒有適用於此實例遊戲版本的版本。",
+    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke 需要的 LeviLamina 版本與此實例不同。請先在資源市場的 Arke 頁面安裝 Arke，再安裝光影包。",
+    "ERR_PKG_INDEX_UNAVAILABLE": "無法連線模組目錄（levimc.org）。",
+    "ERR_MODCFG_PATH": "無法開啟此設定檔。",
+    "ERR_MODCFG_READ": "無法讀取設定檔。",
+    "ERR_MODCFG_PARSE": "設定檔不是有效的 JSON 或 TOML，無法編輯。",
+    "ERR_MODCFG_VALUE": "無法將此值寫入檔案。",
+    "ERR_MODCFG_WRITE": "無法寫入設定檔。",
+    "ERR_MODPACK_PACKAGE_STATE": "無法讀取此實例已安裝的套件。",
+    "ERR_MODPACK_EXPORT": "無法寫入整合包。",
+    "ERR_MODPACK_INVALID_METADATA": "整合包的名稱、ID 或版本無效。",
+    "ERR_MODPACK_OUTPUT": "無法將整合包儲存到該位置。",
+    "ERR_MODPACK_READ": "無法讀取整合包：其中沒有有效的 lip.toml。",
+    "ERR_MODPACK_NO_CLIENT_ENTRY": "此套件沒有適用於 Minecraft 用戶端的內容。",
+    "ERR_MODPACK_NO_LEVILAMINA": "此整合包沒有聲明所需的 LeviLamina。",
+    "ERR_MODPACK_LOADER_DB": "無法載入 LeviLamina 版本列表，請檢查網絡後重試。",
+    "ERR_MODPACK_NO_GAME": "沒有能執行此整合包所需 LeviLamina 的正式版 Minecraft。"
   },
   "filemanager": {
     "sort": {
@@ -1082,8 +1472,6 @@
     }
   },
   "mods": {
-    "import_button": "匯入 .mcmod",
-    "file_filter_mcmod": "LeviLauncher 模組 (*.mcmod)",
     "file_filter_all": "所有檔案 (*.*)",
     "importing_title": "正在匯入…",
     "importing_body": "請稍候，正在處理所選檔案。",
@@ -1099,10 +1487,6 @@
     "field_entry": "入口",
     "field_author": "作者",
     "confirm_delete_body": "確定要刪除此{{type}}嗎？此操作不可復原。",
-    "dll_modal_title": "匯入 DLL 模組",
-    "dll_name": "模組名稱",
-    "dll_type": "類型",
-    "dll_version": "版本",
     "err_invalid_name": "實例名稱或模組名稱無效",
     "err_access_versions_dir": "無法存取實例目錄",
     "err_create_target_dir": "建立目標目錄失敗",
@@ -1125,8 +1509,7 @@
     "toggle_desc_on": "模組已啟用，啟動遊戲時會載入。",
     "toggle_desc_off": "模組已關閉，啟動遊戲時不會載入。",
     "only_enabled": "僅顯示已啟用的模組",
-    "drop_hint": "拖入 .mcmod 檔案以匯入模組",
-    "err_lip_install_failed_suggestion": "安裝失敗。請確認實例與 LeviLamina 安裝正常後重試。",
+    "err_pkg_install_failed_suggestion": "安裝失敗。請確認實例與 LeviLamina 安裝正常後重試。",
     "rc_warning": {
       "title": "實驗性版本警告",
       "body_1": "檢測到你即將安裝的 LeviLamina 版本 ({{version}}) 為候選發布版 (RC)。",
@@ -1134,14 +1517,35 @@
       "body_3": "是否繼續安裝？"
     },
     "action_update": "更新",
-    "action_uninstall": "卸載",
+    "action_uninstall": "解除安裝",
+    "action_configure": "設定",
+    "config_rejected": "修改未生效",
+    "config_no_null": "TOML 不支援 null 值。",
+    "config_discard": "放棄並關閉",
+    "config_unsaved": "有 {{n}} 個檔案的修改尚未儲存，關閉將捨棄這些修改。",
+    "config_none": "此模組沒有設定檔。",
+    "config_schema_used": "Schema：{{ref}}",
+    "config_schema_unused": "未使用 schema：{{reason}}",
+    "config_json_note": "儲存 JSON 檔案會移除其中的註解。",
+    "config_invalid": "無效",
+    "config_remove": "移除 {{name}}",
+    "config_number": "數字",
+    "config_set_value": "設定值",
+    "config_new_key": "新鍵名",
+    "config_add": "新增",
+    "config_type_string": "文字",
+    "config_type_number": "數字",
+    "config_type_boolean": "布林",
+    "config_type_object": "物件",
+    "config_type_array": "陣列",
+    "config_type_null": "空值",
     "action_promote_install": "標記為手動安裝",
     "action_promote_install_success": "{{name}} 已標記為手動安裝，不會被自動清理",
     "action_promote_install_failed_no_version": "找不到此套件的已安裝版本",
     "batch_update_title": "批次更新模組",
     "batch_update_body": "已選擇 {{selected}} 個模組，其中 {{updatable}} 個可以更新，是否繼續？",
-    "batch_uninstall_title": "批次卸載模組",
-    "batch_uninstall_body": "你將要卸載 {{count}} 個模組，是否繼續？",
+    "batch_uninstall_title": "批次解除安裝模組",
+    "batch_uninstall_body": "你將要解除安裝 {{count}} 個模組，是否繼續？",
     "update_available": "更新到 {{version}}",
     "update_latest": "已是最新",
     "no_update_source": "沒有可用的更新來源",
@@ -1151,11 +1555,11 @@
     "action_result_title_failed": "操作失敗",
     "tab_all": "全部",
     "tab_normal": "普通模組",
-    "tab_lip": "套件管理模組",
-    "lip_children_summary": "包含：{{children}}（+{{count}}）",
-    "lip_open_package": "打開套件詳情",
-    "lip_sync_loading": "本機模組已載入，正在取得線上資訊…",
-    "lip_sync_error": "暫時無法取得線上資訊，目前僅顯示本機模組。",
+    "tab_packages": "套件管理模組",
+    "pkg_children_summary": "包含：{{children}}（+{{count}}）",
+    "pkg_open_package": "打開套件詳情",
+    "pkg_sync_loading": "本機模組已載入，正在取得線上資訊…",
+    "pkg_sync_error": "暫時無法取得線上資訊，目前僅顯示本機模組。",
     "overwrite_and_import": "覆寫並匯入"
   },
   "terms": {
@@ -1165,7 +1569,7 @@
     "decline": "不同意，退出"
   },
   "contentdownload": {
-    "title": "內容下載"
+    "title": "資源市場"
   },
   "curseforge": {
     "title": "CurseForge",
@@ -1183,9 +1587,7 @@
     "select_category": "選擇分類",
     "sort_by": "排序",
     "select_sort": "選擇排序",
-    "no_results": "未找到結果",
     "by_author": "作者：{{author}}",
-    "no_description": "暫無簡介。",
     "downloads": "下載量",
     "updated": "更新時間",
     "created": "建立時間",
@@ -1194,8 +1596,6 @@
     "mod_not_found": "未找到遊戲資源",
     "go_back": "返回",
     "by": "作者",
-    "updated_date": "更新於 {{date}}",
-    "download_count": "{{count}} 次下載",
     "install_action": "安裝",
     "website": "官網",
     "source": "源碼",
@@ -1229,9 +1629,16 @@
       "success_desc": "內容已成功匯入至所選實例。",
       "failed_msg": "匯入失敗",
       "next": "下一步",
-      "close": "關閉"
+      "close": "關閉",
+      "installing_title": "正在安裝",
+      "installing_body": "正在透過套件管理安裝檔案…",
+      "package_success_msg": "安裝成功",
+      "package_success_desc": "內容已作為套件安裝，套件管理會追蹤它，可用於更新或解除安裝。",
+      "also_installs": "同時安裝與其一起發布的另一部分：{{files}}",
+      "arke_check": "檢查 Arke",
+      "arke_installing_body": "正在檢查執行光影所需的 Arke，未安裝時會自動安裝…",
+      "shader_success_desc": "光影包已作為套件安裝到 Arke 的 shaderpacks 資料夾，套件管理會追蹤它。進入遊戲後，點擊左上角的 Arke 設定按鈕選擇它。"
     },
-    "mod_details_aria_label": "模組詳情",
     "loading_description": "正在載入描述…",
     "mod_tabs": {
       "description": "描述",
@@ -1248,19 +1655,21 @@
         "downloads": "下載量",
         "actions": "操作"
       }
-    }
+    },
+    "shaders_class": "光影（Arke）"
   },
-  "lip": {
-    "search_placeholder": "搜尋模組…",
+  "catalog": {
+    "search_placeholder": "搜尋資源…",
     "sort_by": "排序",
     "select_sort": "選擇排序",
-    "no_description": "暫無簡介",
+    "no_description": "暫無簡介。",
+    "no_results": "沒有符合的資源。",
     "ll_version_label": "LeviLamina 版本",
     "ll_version_placeholder": "選擇 LeviLamina 版本",
-    "ll_all_versions": "所有 LeviLamina 版本",
+    "ll_all_versions": "全部 LeviLamina 版本",
     "game_version_label": "遊戲版本",
     "game_version_placeholder": "選擇遊戲版本",
-    "game_all_versions": "所有遊戲版本",
+    "game_all_versions": "全部遊戲版本",
     "mapping_unavailable_hint": "暫時無法取得 LeviLamina 版本資訊，已關閉 LeviLamina 版本篩選以免比對錯誤。",
     "files": {
       "game_versions_unknown": "找不到相符的遊戲版本",
@@ -1268,7 +1677,7 @@
       "game_versions_label": "遊戲版本",
       "game_versions_unrestricted": "無遊戲版本限制",
       "game_versions_unavailable": "相容性未知",
-      "dependencies_count": "{{count}} 個依賴",
+      "dependencies_count": "{{count}} 個相依項目",
       "install": "安裝",
       "upgrade": "升級",
       "downgrade": "降級",
@@ -1295,34 +1704,39 @@
       "reinstall_success": "重裝成功",
       "current_installed_version_label": "目前已安裝版本",
       "checking_current_installed_version": "正在檢查目前已安裝版本…",
-      "prerelease": "預發佈",
-      "no_client_variant": "此模組沒有可在 {{platform}} 用戶端上安裝的變體，LeviLauncher 無法安裝。"
+      "prerelease": "預發行",
+      "modpack": "整合包",
+      "released_on": "發布於 {{date}}",
+      "no_client_variant": "此模組沒有可在 {{platform}} 用戶端上安裝的變體，LeviLauncher 無法安裝。",
+      "new_instance_hint": "版本 {{version}} 可在 Minecraft {{gameVersion}} + LeviLamina {{llVersion}} 上執行，可以為它新建一個該遊戲版本的實例。",
+      "new_instance_button": "新建 Minecraft {{gameVersion}} 實例"
     },
     "guide": {
       "open_button": "開發者指南",
-      "title": "LeviMC 模組開發者指南",
-      "description": "如果你希望自己的模組出現在 LeviLauncher 的 LeviMC 模組頁面中，請按照文件在倉庫中提供 lip.toml 並發佈。",
+      "title": "資源市場開發者指南",
+      "description": "如果你希望自己的模組出現在 LeviLauncher 的資源市場中，請按照文件在倉庫中提供 lip.toml 並發布。",
       "manifest_hint": "當模組最新版本的 lip.toml 中有 side = \"client\" 且 platform = \"win-x64\" 的條目時，LeviLauncher 才會收錄它，並安裝與之相符的變體：優先 \"client\"，其次預設變體 \"\"，其餘按名稱排序。",
       "variant_hint": "請為每個支援的執行端和平台各新增一個條目，例如在伺服器端條目旁新增 side = \"client\"、platform = \"win-x64\" 的 [[variants.\"\"]] 條目。在 [info] tags 中使用 \"library\"、\"economy\" 等推薦標籤，模組就會出現在對應的篩選中。",
       "docs_button": "查看完整規範",
       "close_button": "關閉"
     },
-    "title": "LeviMC 模組",
+    "title": "資源市場",
     "sort_options": {
       "relevance": "相關性",
-      "stars": "星標",
+      "popularity": "熱度",
       "updated": "最近更新",
-      "newest": "最新發佈"
+      "newest": "最新發布"
     },
     "filters": {
       "title": "篩選",
       "title_count": "篩選（{{count}}）",
-      "clear": "清除所有篩選",
+      "clear": "清除全部篩選",
       "active": "已選篩選條件",
+      "category": "類別",
       "tags": "標籤",
       "other_tags": "其他標籤",
       "license": "授權條款",
-      "dependencies": "依賴",
+      "dependencies": "相依",
       "exclude": "排除 {{label}}",
       "not_label": "排除 {{label}}",
       "remove": "移除篩選：{{label}}",
@@ -1330,24 +1744,34 @@
       "show_fewer": "收起",
       "search_tags": "搜尋標籤…",
       "license_ids": "{{family}}授權條款",
-      "depends_on": "依賴 {{name}}",
+      "depends_on": "相依於 {{name}}",
       "more_by_owner": "{{owner}} 的更多專案",
       "more_tags": "另外 {{count}} 項"
     },
+    "category": {
+      "mod": "模組",
+      "modpack": "整合包"
+    },
     "tags": {
-      "library": "前置庫 / API",
-      "utility": "實用工具",
-      "management": "伺服器管理",
-      "game-mechanics": "遊戲機制",
-      "adventure": "內容與冒險",
-      "visual": "視覺與介面",
+      "adventure": "冒險",
+      "cursed": "奇奇怪怪",
+      "decoration": "裝飾",
       "economy": "經濟",
-      "teleport": "傳送",
-      "anticheat": "反作弊",
-      "optimization": "效能優化",
-      "bugfix": "錯誤修復",
-      "technology": "技術與紅石",
-      "protocol": "協議與多版本"
+      "equipment": "裝備",
+      "food": "食物",
+      "game-mechanics": "遊戲機制",
+      "library": "前置庫",
+      "magic": "魔法",
+      "management": "管理",
+      "minigame": "小遊戲",
+      "mobs": "生物",
+      "optimization": "優化",
+      "social": "社交",
+      "storage": "儲存",
+      "technology": "科技",
+      "transportation": "交通運輸",
+      "utility": "實用",
+      "worldgen": "世界生成"
     },
     "license": {
       "permissive": "寬鬆",
@@ -1357,16 +1781,17 @@
       "none": "無授權條款"
     },
     "variant_default": "預設",
-    "mod_id": "模組 ID",
-    "by_author_inline": "作者 {{author}}",
-    "package_details_aria_label": "套件詳情",
+    "mod_id": "資源 ID",
+    "by_author_inline": "作者：{{author}}",
+    "downloads_count": "{{value}} 次下載",
+    "updated_date": "更新於 {{date}}",
     "task_console": {
       "title_install": "安裝中",
       "title_upgrade": "升級中",
       "title_downgrade": "降級中",
       "title_reinstall": "重裝中",
       "title_update": "更新中",
-      "title_uninstall": "卸載中",
+      "title_uninstall": "解除安裝中",
       "title_generic": "套件管理任務",
       "status_running": "執行中",
       "status_success": "成功",
@@ -1610,5 +2035,892 @@
     "open_content_dir": "開啟 UWP 內容目錄",
     "not_specified": "請選擇 UWP 安裝包，或先下載對應版本。",
     "resolving_download": "正在取得下載位址…"
+  },
+  "troubleshoot": {
+    "causes_title": "可能的原因",
+    "steps_title": "解決辦法",
+    "open_faq": "在常見問題中檢視詳情",
+    "open_faq_index": "瀏覽常見問題",
+    "learn_more": "瞭解詳情",
+    "how_to_fix": "可能的原因與解決辦法",
+    "action_failed": "無法開啟",
+    "action_failed_body": "Windows 無法開啟該連結或設定頁面。",
+    "installer_started": "安裝程式已啟動",
+    "installer_started_body": "請按 Windows 的提示完成安裝，完成後可再次執行診斷。",
+    "developer_mode_enabled": "開發者模式已開啟",
+    "developer_mode_failed": "未能開啟開發者模式",
+    "developer_mode_failed_body": "管理員許可權請求被拒絕或被阻止。請在「設定 > 系統 > 開發者選項」中手動開啟。",
+    "download_failed_title": "下載失敗",
+    "download_start_failed_title": "無法開始下載",
+    "download_failed_hint": "下載管理中列出了可能的原因，並提供診斷按鈕。",
+    "version_list_failed_hint": "版本列表來自 GitHub。如果一直失敗，請在設定中開啟「使用鏡像來源」，或執行診斷。",
+    "action": {
+      "diagnose": "執行診斷",
+      "install_vcruntime": "安裝 Visual C++ 執行庫",
+      "install_gameinput": "安裝 GameInput",
+      "open_gaming_services": "獲取 Gaming Services",
+      "open_minecraft_store": "在商店中開啟 Minecraft",
+      "open_preview_store": "獲取 Minecraft 預覽版",
+      "open_buy": "購買 Minecraft",
+      "open_devices": "管理裝置",
+      "open_orders": "訂單記錄",
+      "enable_developer_mode": "開啟開發者模式",
+      "open_developer_settings": "開啟開發者選項",
+      "open_proxy_settings": "開啟代理設定",
+      "open_date_settings": "開啟日期和時間設定",
+      "open_region_settings": "開啟區域設定",
+      "open_apps_settings": "開啟已安裝的應用",
+      "open_storage_settings": "開啟儲存設定",
+      "open_mirror_settings": "開啟套件管理設定",
+      "open_wine_settings": "前往 Wine 設定",
+      "open_data_settings": "開啟資料目錄設定",
+      "open_process_settings": "開啟執行中的程序",
+      "open_update_settings": "開啟更新設定",
+      "open_download_page": "前往下載頁",
+      "open_account": "開啟帳戶選單",
+      "open_logs": "開啟日誌資料夾",
+      "open_releases": "開啟 GitHub Releases"
+    },
+    "license": {
+      "preview_only": {
+        "title": "此帳戶無法使用正式版，但預覽版可用",
+        "body": "微軟拒絕為此帳戶發放正式版（Release）授權，而預覽版（Preview）已授權。常見原因：遊戲是在另一個微軟帳戶上購買的；購買已退款，或來自已到期的 Game Pass 訂閱；或帳戶已達到 10 台裝置的上限。請檢查 Microsoft Store 的遊戲庫和訂單記錄，移除不再使用的裝置，然後重新整理。",
+        "banner": "使用此帳戶下載或安裝正式版會失敗；預覽版可以正常使用。"
+      },
+      "release_only": {
+        "title": "此帳戶無法使用預覽版",
+        "body": "正式版已授權，但預覽版需要單獨的授權：請用此帳戶在 Microsoft Store 或 Xbox 應用中獲取一次「Minecraft Preview」。在中國大陸，需要先把 Windows 的區域改為其他國家或地區，因為商店不在該區域提供預覽版。",
+        "banner": "可以安裝正式版；在此帳戶獲得預覽版授權之前，安裝預覽版會失敗。"
+      },
+      "trial": {
+        "title": "只有試用版授權",
+        "body": "微軟只發放了試用版授權。通常是帳戶沒有購買完整版、完整版在另一個帳戶上，或帳戶已達到 10 台裝置的上限。",
+        "banner": "在此帳戶獲得完整授權之前，安裝遊戲版本會失敗。"
+      },
+      "none": {
+        "title": "此帳戶未擁有 Minecraft for Windows",
+        "body": "正式版和預覽版都未授權。請登入購買了 Minecraft for Windows 的微軟帳戶（僅在遊戲內登入 Xbox 並不等於擁有 PC 版），或購買遊戲。",
+        "banner": "下載和安裝遊戲版本需要擁有 Minecraft for Windows 的帳戶。"
+      },
+      "error": {
+        "title": "無法檢查授權",
+        "body": "啟動器無法連線微軟檢查授權。常見原因是代理、VPN、「網路加速器」或系統時間不正確。執行診斷即可找出原因。"
+      },
+      "partial_error": {
+        "title": "有一個渠道的授權無法檢查",
+        "body": "其中一個渠道的授權檢查失敗（網路或微軟服務問題）。請重新整理重試；若一直失敗，請執行診斷。"
+      },
+      "signed_out": {
+        "title": "未登入",
+        "banner": "請登入擁有 Minecraft 的微軟帳戶，才能下載和安裝遊戲版本。"
+      },
+      "unreachable": {
+        "title": "無法連線 Xbox Live",
+        "body": "你的帳戶仍處於選取狀態，但啟動器無法連線 Xbox Live 進行確認，因此下載和授權檢查都會失敗。常見原因是代理、VPN、防火牆、「網路加速器」或系統時間不正確。執行診斷即可找出原因。",
+        "banner": "帳戶仍處於選取狀態，但無法連線 Xbox Live，因此暫時無法下載遊戲版本。執行診斷可以找出原因。",
+        "other_account": "要使用其他帳戶？"
+      }
+    },
+    "guide": {
+      "launch_game": {
+        "cause": {
+          "components": "遊戲需要的元件缺失或損壞：Visual C++ 執行庫，以及 GDK 版需要的 GameInput 和 Microsoft Gaming Services。",
+          "first_run": "這台電腦上從未透過 Microsoft Store 或 Xbox 應用安裝並啟動過 Minecraft（重新安裝系統後很常見），因此遊戲依賴的系統元件從未安裝。",
+          "stale_login": "很久沒玩後，遊戲儲存的 Xbox 登入資料已過期；用官方方式啟動一次遊戲即可重新整理。",
+          "mods": "某個模組、附加包、資源包或光影與此遊戲版本不相容（如果只有裝了模組才出現）。",
+          "graphics": "顯示卡驅動過舊或損壞，或者疊加層、補幀工具干擾了遊戲。",
+          "outdated": "啟動器本身版本過舊。"
+        },
+        "step": {
+          "diagnose": "執行診斷，檢查執行庫、Gaming Services 和此實例的檔案。",
+          "components": "安裝診斷報告缺失的元件。Gaming Services 必須從 Microsoft Store 安裝。",
+          "official_once": "透過 Microsoft Store 或 Xbox 應用安裝一次 Minecraft 並成功啟動，然後重試。這是最常見的解決辦法，之後可以解除安裝商店版。",
+          "proxy": "如果使用代理，在商店安裝元件期間請關閉代理（或將 microsoft.com、xboxlive.com 設為直連）。",
+          "clean_instance": "用一個沒有模組、沒有 LeviLamina 的實例試試。如果能啟動，再逐個啟用模組找出出問題的那個。",
+          "graphics": "更新或重新安裝顯示卡驅動，並關閉疊加層和補幀功能。",
+          "report": "仍然失敗？請更新啟動器、重新安裝實例，並附上啟動器日誌到 GitHub 反饋問題。"
+        }
+      },
+      "game_running": {
+        "cause": {
+          "still_running": "此實例仍在執行，可能已最小化或在後台。",
+          "stuck": "上一次的遊戲程序沒有正常退出，仍佔用著此實例。"
+        },
+        "step": {
+          "close": "關閉正在執行的遊戲後重試，或使用「強制啟動」再啟動一個（僅 GDK 版）。",
+          "end_process": "在「設定 > 其他設定 > 程序管理」中結束殘留的遊戲程序。"
+        }
+      },
+      "game_files": {
+        "cause": {
+          "moved": "實例資料夾被移動、重新命名或刪除，或資料目錄位置發生了變化。",
+          "antivirus": "防毒軟體隔離了遊戲主程式。",
+          "incomplete": "安裝沒有完成。"
+        },
+        "step": {
+          "diagnose": "執行診斷，檢視缺少哪個檔案。",
+          "antivirus": "檢查防毒軟體的隔離區並恢復遊戲檔案，再把啟動器的資料目錄加入排除列表。",
+          "reinstall": "重新安裝此實例：重新下載同一版本並安裝。"
+        }
+      },
+      "launch_window": {
+        "cause": {
+          "loading": "遊戲仍在載入；安裝後第一次啟動或模組較多時可能需要一些時間。",
+          "mods": "某個模組在載入時卡住了。",
+          "graphics": "顯示卡驅動無法建立遊戲視窗。",
+          "components": "缺少執行庫或 Gaming Services。"
+        },
+        "step": {
+          "wait": "等待一分鐘，看遊戲視窗是否出現。",
+          "diagnose": "執行診斷，檢查執行庫和此實例。",
+          "clean_instance": "去掉模組後再試，看是否有模組卡住。",
+          "graphics": "更新顯示卡驅動。",
+          "logs": "檢視遊戲日誌：崩潰日誌位於實例資料夾內的 logs/crash。"
+        }
+      },
+      "write_access": {
+        "cause": {
+          "in_use": "檔案正被執行中的遊戲或其他程式佔用。",
+          "protected": "資料夾受保護：位於 Program Files、系統目錄，或受「受控資料夾訪問」保護。",
+          "antivirus": "防毒軟體正在掃描或攔截這些檔案。",
+          "disk": "磁碟已滿。",
+          "path": "路徑包含中文等非英文字元，或路徑過長。"
+        },
+        "step": {
+          "close_game": "關閉遊戲和佔用實例資料夾的程式；可在「設定 > 其他設定」中結束殘留的遊戲程序。",
+          "data_folder": "使用不在 Program Files 中、只含英文字元的資料目錄（設定 > 基礎設定）。",
+          "antivirus": "在防毒軟體和「Windows 安全中心 > 勒索軟體防護」（受控資料夾訪問）中放行啟動器。",
+          "disk": "清理一些磁碟空間。",
+          "diagnose": "執行診斷，檢查資料目錄、磁碟空間和路徑。"
+        }
+      },
+      "license_not_entitled": {
+        "cause": {
+          "not_owned": "當前登入的微軟帳戶未擁有 Minecraft for Windows（{{channel}}）。",
+          "other_account": "遊戲是在另一個微軟帳戶上購買的，而不是啟動器當前登入的帳戶。",
+          "xbox_only": "在遊戲內登入 Xbox 不等於擁有 PC 版：需要為此帳戶購買 Minecraft for Windows。",
+          "preview_separate": "預覽版需要單獨的授權：請用此帳戶在 Microsoft Store 或 Xbox 應用中獲取一次「Minecraft Preview」。",
+          "region": "當 Windows 區域設為中國大陸時，商店不提供預覽版，只會顯示教育版。",
+          "device_limit": "一個微軟帳戶最多在 10 台裝置上使用商店遊戲，啟動器也算一台。超出上限時授權會被拒絕。",
+          "refund": "購買已退款，或授權來自已到期的 Game Pass 訂閱。"
+        },
+        "step": {
+          "check_account": "開啟右上角的帳戶選單，檢視此帳戶擁有哪些渠道，並切換到購買了遊戲的帳戶。",
+          "diagnose": "執行帳戶診斷，線上重新檢查兩個渠道的授權。",
+          "buy": "如果此帳戶未擁有遊戲，請購買 Minecraft for Windows。",
+          "preview": "預覽版：在 Microsoft Store 中獲取一次 Minecraft Preview。",
+          "region": "在中國大陸使用預覽版：把 Windows 的「國家或地區」改為其他地區（設定 > 時間和語言 > 語言和區域），帳戶本身不會改變。",
+          "devices": "在微軟帳戶中移除不再使用的裝置，然後重試。"
+        }
+      },
+      "license_trial": {
+        "cause": {
+          "not_owned": "此帳戶只擁有遊戲的試用版。",
+          "other_account": "完整版是在另一個微軟帳戶上購買的。",
+          "device_limit": "帳戶使用商店遊戲的裝置已達 10 台上限，因此只發放了試用授權。",
+          "game_pass": "包含此遊戲的 Game Pass 訂閱已到期。"
+        },
+        "step": {
+          "check_account": "開啟帳戶選單，登入擁有完整版的帳戶。",
+          "devices": "在微軟帳戶中移除不再使用的裝置。",
+          "official_once": "透過 Microsoft Store 或 Xbox 應用啟動一次遊戲以重新整理授權。",
+          "diagnose": "執行帳戶診斷，重新檢查授權。"
+        }
+      },
+      "license_network": {
+        "cause": {
+          "network": "從當前網路無法連線微軟的登入或授權伺服器。",
+          "proxy": "代理、VPN 或「網路加速器」攔截或篡改了與微軟的連線。",
+          "clock": "系統時間不正確，導致微軟拒絕請求。",
+          "service": "微軟服務暫時不可用。"
+        },
+        "step": {
+          "diagnose": "執行診斷，測試與微軟的連線和系統時間。",
+          "proxy": "關閉代理或加速器，或將 microsoft.com、live.com、xboxlive.com 設為直連。",
+          "clock": "在 Windows「設定 > 時間和語言」中開啟「自動設定時間」。",
+          "retry": "等幾分鐘後重試。"
+        }
+      },
+      "license_package": {
+        "cause": {
+          "mismatch": "安裝包與微軟發放的授權不匹配（例如渠道不同，或是特殊構建）。",
+          "catalog": "Microsoft Store 目錄返回了意外的產品。"
+        },
+        "step": {
+          "refresh": "重新整理版本列表，下載標準的正式版或預覽版。",
+          "check_account": "確認當前登入的帳戶擁有此渠道。"
+        }
+      },
+      "account": {
+        "cause": {
+          "changed": "自啟動器上次檢查後，微軟帳戶發生了變化。",
+          "elevated": "啟動器以管理員身份執行，Windows 會跳過帳戶選擇器並沿用之前的帳戶。",
+          "cache": "無法讀取啟動器儲存的帳戶資料。"
+        },
+        "step": {
+          "sign_in": "開啟帳戶選單重新登入，或切換帳戶。",
+          "not_admin": "如果啟動器以管理員身份執行，請以普通方式重新啟動它。",
+          "retry": "然後重試。"
+        }
+      },
+      "download_network": {
+        "cause": {
+          "blocked": "從當前網路無法穩定連線下載伺服器。",
+          "proxy": "代理軟體在執行，但沒有設定為 Windows 系統代理，因此啟動器不會使用它。",
+          "stale_proxy": "代理軟體退出時沒有恢復 Windows 代理設定，連線都被髮往一個已不存在的代理。",
+          "mirror": "「使用鏡像來源」已關閉，而當前網路訪問 GitHub 很慢或被阻斷（中國大陸常見）。",
+          "disk": "下載過程中磁碟空間不足。"
+        },
+        "step": {
+          "diagnose": "執行診斷，逐個測試伺服器、代理和磁碟空間。",
+          "mirror": "在「設定 > 套件管理」中開啟「使用鏡像來源」。",
+          "source": "在下載頁執行測速，並切換到其他下載源。",
+          "proxy": "如果使用代理，請開啟其系統代理（或 TUN）模式；如果不使用，請確認 Windows 代理已關閉。",
+          "local": "也可以在其他地方下載安裝包，再作為本地安裝包匯入。"
+        }
+      },
+      "version_list": {
+        "cause": {
+          "github": "版本列表託管在 GitHub 上，當前網路訪問很慢或被阻斷。",
+          "mirror": "「使用鏡像來源」已關閉。",
+          "proxy": "Windows 代理指向一個無回應的代理。"
+        },
+        "step": {
+          "diagnose": "執行診斷，測試 GitHub、鏡像和代理。",
+          "mirror": "在「設定 > 套件管理」中開啟「使用鏡像來源」。",
+          "retry": "重試；列表載入成功一次後會被快取。"
+        }
+      },
+      "pkg_install": {
+        "cause": {
+          "github": "無法穩定連線 GitHub，而 LeviLamina 和模組都從那裡下載。",
+          "proxy_down": "「設定 > 套件管理」中的 GitHub 代理不可用或填寫有誤。",
+          "stale_proxy": "Windows 代理指向一個已不在執行的代理軟體（日誌中會出現 127.0.0.1）。",
+          "cache": "下載快取中有損壞的檔案。",
+          "timeout": "連線太慢導致下載超時（「context deadline exceeded」）。"
+        },
+        "step": {
+          "diagnose": "執行診斷，測試 GitHub、GitHub 代理和 Windows 代理。",
+          "mirror": "在「設定 > 套件管理」中開啟「使用鏡像來源」，並換一個 GitHub 代理預設。",
+          "clear_cache": "在同一頁面點擊「清理快取」後重試。安裝 LeviLamina 大約需要一分鐘。",
+          "system_proxy": "如果診斷報告代理無回應，請在 Windows「設定 > 網路和 Internet > 代理」中關閉代理。",
+          "dns": "多試幾次，或更換 DNS 伺服器。",
+          "later": "想先玩的話，可以先不勾選 LeviLamina 安裝遊戲，之後再在實例設定中新增。"
+        }
+      },
+      "pkg_package": {
+        "cause": {
+          "unsupported": "該模組不支援此遊戲版本或平台。",
+          "conflict": "它的相依項目與已安裝的模組衝突。",
+          "network": "下載失敗。"
+        },
+        "step": {
+          "version": "選擇適配你遊戲版本的模組版本，或使用遊戲版本受支援的實例。",
+          "conflict": "更新或移除衝突的模組。",
+          "diagnose": "如果是下載本身失敗，請執行診斷。"
+        }
+      },
+      "ll_unsupported": {
+        "cause": {
+          "new_version": "此遊戲版本比 LeviLamina 的版本列表更新；LeviLamina 為它釋出後才會加入支援。",
+          "preview": "LeviLamina 通常只支援正式版。",
+          "uwp": "LeviLamina 只會自動安裝到 GDK 實例。"
+        },
+        "step": {
+          "wait": "等待版本列表更新（無需更新啟動器），然後重新整理。",
+          "supported_version": "或安裝 LeviLamina 支援的遊戲版本。"
+        }
+      },
+      "vcruntime": {
+        "cause": {
+          "missing": "未安裝 Microsoft Visual C++ 2015–2022 執行庫（x64）。",
+          "damaged": "已安裝但已損壞，或登錄檔中只剩殘留。",
+          "system": "Windows 本身缺少系統庫（部分精簡版系統）。"
+        },
+        "step": {
+          "install": "安裝 Visual C++ 執行庫（需要管理員確認）。",
+          "official_once": "如果仍不行，請從 Microsoft Store 安裝一次 Minecraft，商店會安裝遊戲所需的系統庫。",
+          "repair": "如果連商店版也無法執行，請修復 Windows（sfc /scannow）或重新安裝系統。"
+        }
+      },
+      "developer_mode": {
+        "cause": {
+          "off": "Windows 開發者模式未開啟。只有開啟後，Windows 才允許註冊 UWP 實例（以及「註冊到系統」）。",
+          "policy": "在單位或學校的電腦上，管理員策略可能禁止開啟開發者模式。"
+        },
+        "step": {
+          "enable": "開啟開發者模式（需要管理員確認）。",
+          "settings": "或在「設定 > 系統 > 開發者選項」中手動開啟。",
+          "policy": "如果開關是灰色的，請聯絡電腦的管理員。"
+        }
+      },
+      "uwp_conflict": {
+        "cause": {
+          "store": "已安裝 Microsoft Store 版 Minecraft，它佔用了應用註冊。",
+          "other_launcher": "其他啟動器註冊了自己的 Minecraft。"
+        },
+        "step": {
+          "backup": "先備份存檔（com.mojang 資料夾）。",
+          "uninstall": "在「設定 > 應用」中解除安裝另一個副本，或在註冊它的啟動器中取消註冊。",
+          "retry": "然後重新註冊或啟動此實例。"
+        }
+      },
+      "uwp_register": {
+        "cause": {
+          "developer_mode": "開發者模式未開啟。",
+          "conflict": "另一個 Minecraft 註冊與此實例衝突。",
+          "dependency": "缺少遊戲需要的框架套件（例如 Microsoft.VCLibs）。",
+          "folder": "實例資料夾不可寫，或路徑中有中文等非英文字元。",
+          "deployment": "Windows 應用部署服務出錯，重啟電腦通常可以解決。"
+        },
+        "step": {
+          "diagnose": "執行診斷，檢查開發者模式、當前註冊情況和實例。",
+          "developer_mode": "確認開發者模式已開啟。",
+          "conflict": "在「設定 > 應用」中移除衝突的 Minecraft（請先備份存檔）。",
+          "restart": "重啟 Windows 後重試。",
+          "logs": "如果仍然失敗，請傳送啟動器日誌和錯誤詳情。"
+        }
+      },
+      "uwp_dependency": {
+        "cause": {
+          "framework": "缺少此遊戲版本需要的 Windows 框架套件（例如 Microsoft.VCLibs 或 Microsoft.NET.Native）。",
+          "old_windows": "Windows 版本過舊，無法安裝該框架版本。"
+        },
+        "step": {
+          "store": "從 Microsoft Store 安裝一次 Minecraft，商店會安裝這些框架。",
+          "windows_update": "安裝 Windows 更新。",
+          "other_version": "或選擇其他遊戲版本。"
+        }
+      },
+      "uwp_system_version": {
+        "cause": {
+          "old_windows": "此遊戲版本需要比本機更新的 Windows 版本。",
+          "locked": "這裡無法更新 Windows（例如租用的雲電腦）。"
+        },
+        "step": {
+          "other_version": "選擇相容當前 Windows 版本的遊戲版本。",
+          "windows_update": "或更新 Windows。"
+        }
+      },
+      "package_corrupt": {
+        "cause": {
+          "incomplete": "下載被中斷或不完整。",
+          "disk": "寫入時磁碟出錯或空間不足。",
+          "antivirus": "防毒軟體修改或鎖定了檔案。",
+          "format": "該檔案不是完整的 Windows x64 Minecraft 安裝包。"
+        },
+        "step": {
+          "redownload": "在下載頁刪除已下載的安裝包，然後重新下載。",
+          "disk": "清理一些磁碟空間。",
+          "antivirus": "安裝期間暫停防毒軟體對啟動器資料目錄的掃描。"
+        }
+      },
+      "install_failed": {
+        "cause": {
+          "vcruntime": "Visual C++ 執行庫缺失或損壞（安裝時會閃退，或只留下空資料夾）。",
+          "disk": "磁碟空間不足。",
+          "path": "資料目錄路徑包含中文等非英文字元，或位於受保護的位置。",
+          "antivirus": "防毒軟體攔截瞭解壓。",
+          "license": "帳戶未擁有此版本。"
+        },
+        "step": {
+          "diagnose": "執行診斷，檢查帳戶授權、執行庫、磁碟空間和網路。",
+          "vcruntime": "安裝 Visual C++ 執行庫。",
+          "path": "使用不在 Program Files 中、只含英文字元的資料目錄。",
+          "antivirus": "在防毒軟體中放行啟動器。",
+          "report": "如果仍然失敗，請附上啟動器日誌到 GitHub 反饋。"
+        }
+      },
+      "gaming_services": {
+        "cause": {
+          "missing": "未安裝 Gaming Services，而 GDK 版 Minecraft 需要它。",
+          "ltsc": "LTSC 和精簡版 Windows 沒有 Microsoft Store，無法按常規方式安裝，且 Xbox 相關服務常被禁用。",
+          "broken": "已安裝但已損壞，或其 Windows 服務被禁用。",
+          "proxy": "開啟代理時，Microsoft Store 安裝它可能會卡住。"
+        },
+        "step": {
+          "store": "從 Microsoft Store 安裝（下方按鈕），裝好後回來重新檢測。",
+          "official_once": "從商店或 Xbox 應用安裝並啟動一次 Minecraft，也會順帶安裝它。",
+          "ltsc": "LTSC 系統：請參閱常見問題中不經商店安裝 Gaming Services 的方法，並在 services.msc 中把 Xbox 相關服務設為「自動」。",
+          "diagnose": "執行診斷，檢視它是否已安裝、服務是否已啟用。",
+          "repair": "如果已安裝但仍提示缺失，請解除安裝它、重啟 Windows，再從商店重新安裝。",
+          "ignore": "如果只使用 UWP 實例，可以忽略此提示。"
+        }
+      },
+      "update_failed": {
+        "cause": {
+          "network": "無法下載更新（GitHub 或鏡像無法訪問）。",
+          "permission": "啟動器所在資料夾不可寫（例如位於 Program Files 且沒有管理員許可權）。",
+          "asset": "該版本沒有適用於此啟動器的更新包（舊版本需要手動更新）。",
+          "antivirus": "防毒軟體阻止了替換啟動器。"
+        },
+        "step": {
+          "retry": "關閉並重新開啟啟動器以重試。",
+          "mirror": "在「設定 > 套件管理」中開啟「使用鏡像來源」。",
+          "manual": "從 GitHub Releases（或官方鏡像）下載最新版，覆蓋安裝。",
+          "admin": "如果啟動器安裝在 Program Files 下，更新時請允許管理員許可權請求。"
+        }
+      },
+      "migration": {
+        "cause": {
+          "running": "Minecraft 正在執行，佔用著遊戲檔案。",
+          "locked": "防毒軟體或其他程式鎖定了遊戲主程式。",
+          "permission": "某個實例資料夾不可寫。"
+        },
+        "step": {
+          "close": "關閉 Minecraft（可在「設定 > 其他設定」中結束殘留程序）。",
+          "retry": "重新啟動啟動器；在仍需要遷移時它會再次嘗試。",
+          "logs": "如果再次失敗，請傳送啟動器日誌。"
+        }
+      }
+    }
+  },
+  "diagnostics": {
+    "title_running": "正在執行診斷…",
+    "title_failed": "診斷無法執行",
+    "title_problems_other": "發現 {{count}} 個問題",
+    "title_ok": "未發現問題",
+    "scope_instance": "{{topic}} · {{instance}}",
+    "running_label": "正在檢查",
+    "running_body": "正在檢查執行庫、Windows 設定、網路和帳戶。最多需要一分鐘，不會更改電腦上的任何設定。",
+    "running_body_mac": "正在檢查 Wine、遊戲執行階段、網絡和帳戶授權。最多需要一分鐘。",
+    "elapsed": "已用時 {{seconds}} 秒",
+    "failed_body": "診斷無法執行。請重新啟動啟動器後再試。",
+    "no_problems_body": "檢查的專案均正常。如果問題仍然存在，常見問題中還有更多情況；反饋問題時附上啟動器日誌會很有幫助。",
+    "no_problems_body_mac": "診斷已完成。如果問題持續出現，可以開啟啟動器日誌查看。",
+    "problems_heading": "問題",
+    "notes_heading": "值得注意",
+    "passed_heading_other": "{{count}} 項檢查透過",
+    "other_checks": "其他檢查（{{count}} 項）",
+    "caused_by_one": "受此影響，另有 {{count}} 項檢查未通過：",
+    "caused_by_other": "受此影響，另有 {{count}} 項檢查未通過：",
+    "duration": "用時 {{seconds}} 秒。",
+    "copy_report": "複製報告",
+    "copied": "報告已複製",
+    "run_again": "重新診斷",
+    "clock_ahead": "快了",
+    "clock_behind": "慢了",
+    "status": {
+      "ok": "透過",
+      "info": "提示",
+      "skip": "已跳過",
+      "warn": "警告",
+      "fail": "問題"
+    },
+    "channel": {
+      "release": "正式版",
+      "preview": "預覽版",
+      "this": "此版本"
+    },
+    "topic": {
+      "launch": "啟動遊戲",
+      "install": "安裝遊戲版本",
+      "download": "下載",
+      "packages": "LeviLamina 與模組",
+      "license": "帳戶與授權",
+      "uwp": "UWP 註冊",
+      "full": "全面檢查"
+    },
+    "reason": {
+      "timeout": "檢查未能按時完成。"
+    },
+    "endpoint": {
+      "ok": "可以訪問（{{latency}} 秒）。",
+      "slow": "可以訪問但很慢（{{latency}} 秒），從這裡下載可能會超時。",
+      "dns": "無法解析伺服器域名（DNS）。請檢查網路或 DNS 設定，或換一個 DNS 伺服器。",
+      "tls": "無法建立安全連線。請檢查系統時間，並關閉會攔截 HTTPS 的代理、「網路加速器」或安全軟體。",
+      "timeout": "8 秒內沒有回應，網路或防火牆可能阻止了連線。",
+      "proxy": "代理導致連線失敗。請檢查代理軟體，或關閉系統代理。",
+      "refused": "連線被拒絕。",
+      "reset": "連線被中斷。防火牆、代理或網路不穩定可能是原因。",
+      "other": "無法連線。",
+      "rate_limited": "伺服器正在限制請求（HTTP 429），請等幾分鐘。",
+      "server_error": "伺服器報告了錯誤（HTTP {{http}}），這是伺服器端的問題，請稍後再試。",
+      "http_error": "伺服器返回 HTTP {{http}}，檔案可能已移動。"
+    },
+    "check": {
+      "wine_rosetta": {
+        "title": "Rosetta 2",
+        "ok": "Rosetta 2 可用。",
+        "fail": "Rosetta 2 無法使用。可在 Wine 設定中執行自動安裝。"
+      },
+      "wine_runtime": {
+        "title": "Wine 執行環境",
+        "ok": "已偵測到 {{version}}，所選容器已初始化。",
+        "missing": "在設定的路徑找不到可執行的 Wine 引擎。",
+        "prefix": "所選 Wine 容器尚未初始化。請在 Wine 設定中建立或選擇已初始化的容器。",
+        "unsupported_arch": "MetalSharp Wine 需要配備 Apple 晶片的 Mac。",
+        "unsupported_os": "MetalSharp Wine 需要 macOS 15 或更新版本。",
+        "graphics": "所選圖形後端無法使用。",
+        "invalid": "目前的 Wine 設定無效。請在 Wine 設定中檢查所選引擎和容器。",
+        "unavailable": "所選 Wine 引擎未能回報版本。請檢查路徑或重新選擇引擎。",
+        "skip_rosetta": "偵測 Wine 引擎需要 Rosetta 2。",
+        "fail": "未能完成 Wine 檢查。"
+      },
+      "wine_graphics": {
+        "title": "Wine 圖形後端",
+        "info": "目前設定為 {{backend}}。",
+        "skip": "Wine 設定可用後可檢查圖形後端。"
+      },
+      "wine_vcruntime": {
+        "title": "Wine 內的 Visual C++ 執行階段",
+        "ok": "所選容器中已找到 Visual C++ 執行階段。",
+        "info": "所選容器缺少 Visual C++ 執行階段，啟動 Minecraft 時會自動安裝。",
+        "skip": "Wine 設定可用後可檢查此相依項目。"
+      },
+      "wine_gameinput": {
+        "title": "Wine 內的 GameInput",
+        "ok": "所選容器中已找到 GameInput。",
+        "info": "所選容器缺少 GameInput，啟動 Minecraft 時會自動安裝。",
+        "skip": "Wine 設定可用後可檢查此相依項目。"
+      },
+      "vcruntime": {
+        "title": "Visual C++ 執行庫",
+        "ok": "已安裝。",
+        "missing": "未安裝 Microsoft Visual C++ 2015–2022 執行庫（x64）。遊戲、LeviLamina 和原生模組都需要它，缺少時安裝遊戲版本也可能閃退。"
+      },
+      "gameinput": {
+        "title": "GameInput",
+        "ok": "已安裝。",
+        "missing": "未安裝 Microsoft GameInput。GDK 版 Minecraft 需要它來處理輸入裝置。",
+        "uwp": "UWP 實例不需要。"
+      },
+      "gaming_services": {
+        "title": "Microsoft Gaming Services",
+        "ok": "已安裝並啟用。",
+        "missing": "未安裝 Gaming Services，GDK 版 Minecraft 沒有它無法啟動。請從 Microsoft Store 安裝；LTSC 或精簡版 Windows 請參閱常見問題中的手動安裝方法。",
+        "disabled": "Gaming Services 已安裝，但其 Windows 服務被禁用。請開啟「服務」（services.msc），把「Gaming Services」設為「自動」，然後重啟 Windows。",
+        "uwp": "UWP 實例不需要。"
+      },
+      "xbox_services": {
+        "title": "Xbox 服務",
+        "ok": "未被禁用。",
+        "disabled": "以下 Xbox 服務被禁用：{{services}}。LTSC 和「最佳化」過的 Windows 常會禁用它們，導致 Xbox 登入和 Gaming Services 無法工作。請在「服務」（services.msc）中把它們設為「手動」或「自動」。",
+        "uwp": "UWP 實例不需要。"
+      },
+      "developer_mode": {
+        "title": "Windows 開發者模式",
+        "ok": "已開啟。",
+        "fail_off": "開發者模式未開啟。只有開啟後 Windows 才會註冊 UWP 實例，因此此實例無法啟動或註冊。",
+        "info_off": "未開啟。只有 UWP 實例和「註冊到系統」需要它。",
+        "gdk": "啟動 GDK 實例不需要。"
+      },
+      "webview2": {
+        "title": "WebView2 執行時",
+        "ok": "已安裝。",
+        "missing": "缺失；啟動器視窗啟動時會自動安裝。"
+      },
+      "data_root": {
+        "title": "資料目錄",
+        "ok": "{{path}} 可寫入。",
+        "not_writable": "啟動器無法寫入 {{path}}。請在「設定 > 基礎設定」中選擇不在受保護位置（如 Program Files）的資料目錄，或檢查其許可權和「受控資料夾訪問」。",
+        "non_ascii": "資料目錄 {{path}} 包含中文等非英文字元。部分遊戲元件和模組在這類路徑下會出錯；只含英文字母和數字的路徑最穩妥。",
+        "unknown": "未設定資料目錄。"
+      },
+      "disk_space": {
+        "title": "可用磁碟空間",
+        "ok": "{{path}} 所在磁碟還有 {{free}} GB 可用空間。",
+        "low": "{{path}} 所在磁碟只剩 {{free}} GB 可用空間。安裝一個遊戲版本約需 10 GB（安裝包加解壓後的遊戲）。",
+        "unknown": "無法讀取可用空間。"
+      },
+      "appdata_link": {
+        "title": "Minecraft 資料資料夾",
+        "ok": "未發現其他工具建立的連結。",
+        "link": "{{path}} 是符號連結或目錄聯接，通常由 BedrockBoot 等工具建立。它與版本隔離衝突，可能導致存檔和模組「丟失」或提示儲存空間不足。請關閉該工具的版本隔離，或刪除該連結（請先備份存檔）。"
+      },
+      "elevation": {
+        "title": "管理員許可權",
+        "ok": "啟動器未以管理員身份執行。",
+        "warn_elevated": "啟動器正以管理員身份執行。此時 Windows 登入時不會顯示帳戶選擇器，切換帳戶看起來總是回到原來的帳戶。請以非管理員身份重新啟動啟動器。",
+        "info_elevated": "啟動器正以管理員身份執行。"
+      },
+      "account": {
+        "title": "微軟帳戶",
+        "ok": "已登入。",
+        "signed_out": "未登入微軟帳戶。下載和安裝遊戲版本需要登入擁有 Minecraft 的帳戶。",
+        "unreachable": "已選擇帳戶，但無法連線 Xbox Live 確認登入狀態。這是網路問題，並不是登出了：網路恢復之前，重新登入也沒有用。"
+      },
+      "license": {
+        "title": "遊戲授權",
+        "summary": "正式版：{{release_state}}；預覽版：{{preview_state}}。",
+        "ok": "兩個渠道都已授權。",
+        "channel_authorized": "此帳戶擁有{{channel}}。",
+        "channel_not_entitled": "此帳戶未擁有{{channel}}。",
+        "channel_trial": "微軟只為{{channel}}發放了試用授權。",
+        "channel_error": "無法檢查{{channel}}的授權。",
+        "signed_out": "請先登入。",
+        "unreachable": "無法連線 Xbox Live，因此沒有檢查授權。"
+      },
+      "proxy": {
+        "title": "代理",
+        "ok_none": "未設定代理，啟動器直接連線。",
+        "info_manual": "連線經過 Windows 系統代理 {{address}}，該代理有回應。如果下載仍然失敗，請確認代理軟體放行了啟動器，或使用其 TUN 模式。",
+        "info_env": "連線經過環境變數中設定的代理（{{address}}），該代理有回應。",
+        "info_pac": "Windows 使用代理指令碼（{{pac}}），連線按指令碼進行。",
+        "info_auto": "Windows 會自動檢測代理設定，連線按其結果進行。",
+        "unreachable": "Windows 中設定的代理 {{address}} 沒有回應。這通常是代理軟體退出時沒有恢復設定，導致所有連線都失敗（日誌中出現「connection to 127.0.0.1 failed」）。請在 Windows「設定 > 網路和 Internet > 代理」中關閉代理，或啟動代理軟體。",
+        "unreachable_env": "環境變數 HTTP_PROXY / HTTPS_PROXY 中設定的代理 {{address}} 沒有回應，導致所有連線都失敗。請啟動代理軟體，或刪除這些環境變數（在 Windows 中搜尋「編輯帳戶的環境變數」）後重新啟動啟動器。",
+        "unknown": "無法讀取代理設定。"
+      },
+      "mirror": {
+        "title": "鏡像源",
+        "info_on": "「使用鏡像來源」已開啟：GitHub 下載經由鏡像。",
+        "info_off": "「使用鏡像來源」已關閉：直接訪問 GitHub，當前網路可以正常訪問。",
+        "github_unreachable": "「使用鏡像來源」已關閉，而當前網路無法快速訪問 GitHub。請在「設定 > 套件管理」中開啟，之後版本列表、LeviLamina 和更新都會經由鏡像。"
+      },
+      "clock": {
+        "title": "系統時間",
+        "ok": "系統時間正確。",
+        "skew": "系統時間{{direction}} {{skew}} 分鐘。時間不正確會導致安全連線、微軟登入和授權檢查失敗。請在 Windows「設定 > 時間和語言」中開啟「自動設定時間」。",
+        "no_server": "沒有伺服器回應，無法比對時間。"
+      },
+      "ep_microsoft_auth": {
+        "title": "微軟登入（login.live.com）"
+      },
+      "ep_xbox_store": {
+        "title": "Microsoft Store 目錄（授權）"
+      },
+      "ep_xbox_packages": {
+        "title": "Xbox 下載服務（遊戲安裝包）"
+      },
+      "ep_version_db": {
+        "title": "遊戲版本列表（GitHub）"
+      },
+      "ep_github": {
+        "title": "GitHub（LeviLamina 與模組）"
+      },
+      "ep_levimc": {
+        "title": "levimc.org（資源市場）"
+      },
+      "ep_github_proxy": {
+        "title": "GitHub 代理（{{proxy}}）",
+        "inactive_ok": "未使用（鏡像源已關閉），但可以訪問：在當前網路開啟「使用鏡像來源」是可行的。",
+        "inactive_fail": "未使用，且在當前網路也無法訪問。"
+      },
+      "ep_ll_db": {
+        "title": "LeviLamina 版本列表",
+        "ok": "已載入（列出 {{count}} 個遊戲版本）。"
+      },
+      "ll_support": {
+        "title": "此版本的 LeviLamina 支援",
+        "ok": "遊戲版本 {{version}} 受支援（最新 LeviLamina {{latest}}）。",
+        "unsupported": "遊戲版本 {{version}} 還不在 LeviLamina 的版本列表中。新遊戲版本要等 LeviLamina 為其釋出後才會加入；請等待，或使用受支援的版本。",
+        "uwp": "LeviLamina 只會自動安裝到 GDK 實例。",
+        "db_unavailable": "無法載入 LeviLamina 版本列表。",
+        "unknown_version": "此實例的遊戲版本未知。"
+      },
+      "instance_files": {
+        "title": "實例檔案",
+        "ok": "已找到（{{type}} {{version}}）。",
+        "dir_missing": "實例資料夾 {{path}} 不存在，可能已被移動或刪除，或資料目錄發生了變化。",
+        "manifest_missing": "{{path}} 中缺少 AppxManifest.xml，實例不完整，請重新安裝。",
+        "exe_missing": "遊戲主程式缺失（{{path}}）。可能被防毒軟體隔離，或安裝沒有完成。請從隔離區恢復，或重新安裝實例。"
+      },
+      "instance_path": {
+        "title": "實例路徑",
+        "ok": "路徑正常。",
+        "non_ascii": "實例路徑 {{path}} 包含中文等非英文字元。部分元件和模組在這類路徑下會出錯；請重新命名實例，或把資料目錄移到只含英文的路徑。",
+        "long": "實例路徑過長（{{path}}）。請縮短實例名稱，或把資料目錄移到更靠近磁碟機代號根目錄的位置。"
+      },
+      "instance_running": {
+        "title": "執行中的遊戲",
+        "ok": "此實例未在執行。",
+        "running": "此實例正在執行。再次啟動或修改其檔案前，請先關閉遊戲（或在「設定 > 其他設定 > 程序管理」中結束它）。"
+      },
+      "registration": {
+        "title": "系統註冊",
+        "ok_this": "此實例就是在 Windows 中註冊的{{channel}} Minecraft 應用。",
+        "info_none": "Windows 中沒有註冊{{channel}} Minecraft 應用。UWP 實例會在啟動時自動註冊。",
+        "warn_other": "Windows 中註冊了另一個{{channel}} Minecraft（{{path}}），例如 Microsoft Store 版或其他啟動器註冊的版本。它可能阻止此實例：請先備份存檔，再在「設定 > 應用」中解除安裝它。",
+        "info_other": "Windows 中註冊了另一個{{channel}} Minecraft（{{path}}）。只有使用「註冊到系統」時才需要注意。"
+      }
+    }
+  },
+  "errorDetail": {
+    "causes_title": "可能的原因",
+    "technical_title": "技術詳情",
+    "copy": "複製詳情",
+    "copied": "已複製詳情",
+    "copy_failed": "複製詳情失敗",
+    "open_logs": "開啟日誌資料夾",
+    "log_hint": "完整日誌儲存在啟動器日誌資料夾中。"
+  },
+  "gameaccount": {
+    "title": "Minecraft 登入",
+    "success": "已登入 Minecraft",
+    "failed": "遊戲登入未完成",
+    "expired": "登入代碼已過期",
+    "closed": "本次登入已結束",
+    "waiting": "已開啟 Microsoft 驗證頁，請在瀏覽器中確認帳戶。",
+    "browser_error": "未能開啟瀏覽器，請點擊下方按鈕重試。",
+    "copy_error": "未能複製代碼，請手動選取並複製。",
+    "code": "Microsoft 登入代碼",
+    "collapse": "收起登入提示",
+    "open": "開啟驗證頁",
+    "copy": "複製代碼",
+    "copied": "已複製",
+    "keep_game_open": "驗證期間請保持遊戲開啟",
+    "expires": "代碼剩餘有效時間",
+    "return_to_game": "驗證完成，可以返回遊戲。",
+    "retry_in_game": "請返回遊戲重新點擊登入。"
+  },
+  "deeplink": {
+    "dialog_notice": "來自網站或其他應用程式的 levilauncher:// 連結要求安裝此模組。在你選擇實例並確認之前，不會安裝任何內容。",
+    "mod_label": "模組",
+    "compatible_only": "僅列出遊戲版本受此模組支援的實例。",
+    "no_compatible_instance": "你的實例都不是此模組支援的遊戲版本，因此列出全部實例。",
+    "not_in_catalog": "連結要求的 {{id}} 不在資源市場中，或無法查詢。未安裝任何內容。",
+    "load_failed": "連結要求的是 {{id}}。未安裝任何內容。",
+    "version_unavailable": "連結要求 {{name}} 的 {{version}} 版本，但該版本沒有適用於 {{platform}} 的建置。未安裝任何內容，請在下方選擇其他版本。",
+    "variant_unavailable": "連結要求 {{name}} 的 {{variant}} 變體，但該變體沒有適用於 {{platform}} 的建置。未安裝任何內容。",
+    "no_installable_version": "{{name}} 沒有可在 {{platform}} 上安裝的版本。未安裝任何內容。",
+    "no_instances": "連結要求安裝模組，但還沒有任何實例。請先建立實例，然後重新開啟連結。"
+  },
+  "import": {
+    "file_filter": "可匯入的檔案",
+    "choose_files": "選擇檔案…",
+    "choose_folders": "選擇資料夾…",
+    "more_options": "更多匯入方式",
+    "drop_hint": "拖入地圖、資源包、附加包、模組（.mcworld .mcpack .mcaddon .mcmod .zip .toml .dll）或資料夾以匯入",
+    "overwrite_body": "已安裝同名或同 UUID 的內容，是否覆蓋？",
+    "dll": {
+      "title": "填寫 DLL 模組清單",
+      "description": ".dll 需要 manifest.json 才能作為模組載入。請填寫以下欄位，右側會預覽將寫入的檔案。",
+      "name": "名稱",
+      "version": "版本",
+      "type": "類型",
+      "author": "作者",
+      "author_placeholder": "選填",
+      "entry": "入口（.dll 檔案）",
+      "preview": "manifest.json 預覽",
+      "name_required": "請輸入名稱",
+      "name_invalid": "名稱不能包含 / \\ : < > \" | ? *，也不能是 . 或 ..",
+      "version_invalid": "請使用 1.0.0 這樣的版本號",
+      "type_preload_native": "由啟動器在遊戲啟動前載入",
+      "type_native": "由 LeviLamina 載入"
+    }
+  },
+  "packagespage": {
+    "kind": {
+      "mods": "模組",
+      "resource": "資源包",
+      "behavior": "行為包",
+      "skin": "皮膚包",
+      "world": "世界"
+    },
+    "count": {
+      "mods": "模組 {{count}}",
+      "resource": "資源包 {{count}}",
+      "behavior": "行為包 {{count}}",
+      "skin": "皮膚包 {{count}}",
+      "world": "世界 {{count}}"
+    },
+    "dependency": "相依",
+    "file_label": "檔案 {{id}}",
+    "uninstall_title": "解除安裝套件",
+    "uninstall_package": "解除安裝套件",
+    "uninstall_body": "確定解除安裝套件 {{name}}？它安裝的模組和資源包會一併移除。",
+    "uninstall_world_note": "它安裝的世界會保留；如不再需要，可在世界列表中刪除。",
+    "uninstall_success": "已解除安裝 {{name}}",
+    "expand": "展開",
+    "collapse": "收起",
+    "empty": "此實例沒有透過套件管理安裝的內容。"
+  },
+  "resource": {
+    "details_title": "資源詳情",
+    "details_aria_label": "資源詳情",
+    "readme": "README",
+    "size": "大小",
+    "modified": "修改時間",
+    "installed_in": "已安裝到 {{instance}}",
+    "manage_packages": "管理套件",
+    "members": "安裝的內容",
+    "local_info": "本地資訊",
+    "own_name": "自身名稱",
+    "min_engine_version": "最低引擎版本",
+    "entry": "入口",
+    "mod_type": "類型",
+    "path": "位置",
+    "not_found": "該資源已不在安裝列表中",
+    "package_items": "套件內 {{count}} 項",
+    "source": {
+      "catalog": "LeviMC",
+      "curseforge": "CurseForge",
+      "lip-local": "本機套件",
+      "unmanaged": "手動匯入"
+    },
+    "kind": {
+      "mod": "模組",
+      "behavior": "行為包",
+      "resource": "資源包",
+      "skin": "皮膚包",
+      "world": "世界",
+      "mixed": "附加包"
+    },
+    "delete_managed": "它由套件 {{name}} 安裝，請改為解除安裝該套件",
+    "delete_dependency": "{{name}} 是其他套件的相依項目，請解除安裝相依於它的套件"
+  },
+  "modpack": {
+    "export": {
+      "section_title": "分享為整合包",
+      "section_body": "把這個實例匯出為整合包，朋友一鍵即可匯入。不會包含遊戲檔案；從外部安裝的模組以精確版本引用。",
+      "button": "匯出整合包",
+      "title": "匯出整合包",
+      "description": "選擇要分享的內容。從外部安裝的套件以精確版本引用，匯入時再下載；只有別處沒有的內容才會打包進檔案。",
+      "confirm": "匯出…",
+      "save_title": "儲存整合包",
+      "zip_filter": "整合包 (ZIP)",
+      "done": "整合包已儲存到 {{path}}",
+      "failed": "匯出失敗（{{code}}）",
+      "name": "名稱",
+      "version": "版本",
+      "id": "套件 ID",
+      "description_label": "描述",
+      "id_invalid": "請使用模組路徑，例如 modpack.local/my-pack",
+      "version_invalid": "請使用 1.0.0 這樣的版本號",
+      "name_required": "請輸入名稱",
+      "kind_modpack": "整合包：匯入時會建立一個裝有 LeviLamina {{leviLamina}} 的新實例（基於 Minecraft {{game}}）。",
+      "kind_content": "內容包：不含 LeviLamina，可匯入到內容相容的任何遊戲版本的實例中。",
+      "game_differs": "本實例執行的是 Minecraft {{game}}，但匯入時該版本的 LeviLamina 會安裝 Minecraft {{setup}}。",
+      "player": "世界所屬玩家",
+      "contents": "內容",
+      "size": "打包大小：{{size}}",
+      "empty": "暫時沒有可分享的內容。",
+      "required": "必需",
+      "progress": "正在打包 {{done}} / {{total}}",
+      "group": {
+        "dependency": "依賴",
+        "config": "模組設定",
+        "mod": "手動加入的模組",
+        "localPackage": "本地套件",
+        "world": "世界",
+        "behaviorPack": "行為包",
+        "resourcePack": "資源包",
+        "skinPack": "皮膚包"
+      },
+      "group_hint": {
+        "dependency": "匯入時按此處安裝的精確版本下載。",
+        "config": "你的設定，會覆蓋模組的預設設定。",
+        "mod": "打包進檔案，因為別處無法下載。",
+        "localPackage": "打包進檔案，因為它們來自本地檔案。",
+        "world": "以 .mcworld 打包進檔案。",
+        "behaviorPack": "以 .mcpack 打包進檔案。",
+        "resourcePack": "以 .mcpack 打包進檔案。",
+        "skinPack": "以 .mcpack 打包進檔案。"
+      }
+    },
+    "import": {
+      "title": "匯入整合包",
+      "description": "此整合包會以它所針對的遊戲和 LeviLamina 建立一個新實例，然後安裝其中的模組、設定和內容。",
+      "install_here": "裝入目前實例",
+      "create": "建立實例",
+      "download_and_create": "下載遊戲並建立",
+      "target": "Minecraft {{game}} + LeviLamina {{leviLamina}}",
+      "installer_ready": "遊戲安裝檔已下載，將直接重用。",
+      "installer_download": "將先下載遊戲安裝檔，下載完成後會提示你建立實例。",
+      "installer_missing": "沒有可下載的該遊戲版本安裝檔。",
+      "download_started": "正在下載 Minecraft {{version}}，完成後會提示你建立實例。",
+      "failed": "無法匯入此整合包（{{code}}）"
+    }
   }
 }

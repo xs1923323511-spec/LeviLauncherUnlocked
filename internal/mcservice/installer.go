@@ -33,6 +33,8 @@ func StartMsixvcDownload(ctx context.Context, url string, md5sum string) (string
 func ResumeMsixvcDownload()                { msixvc.Resume() }
 func CancelMsixvcDownload()                { msixvc.Cancel() }
 func CancelMsixvcDownloadTask(dest string) { msixvc.CancelTask(dest) }
+func PauseMsixvcDownloadTask(dest string)  { msixvc.PauseTask(dest) }
+func ResumeMsixvcDownloadTask(dest string) { msixvc.ResumeTask(dest) }
 
 func InstallExtractMsixvc(ctx context.Context, name string, folderName string, isPreview bool) string {
 	n := strings.TrimSpace(name)
@@ -60,7 +62,7 @@ func InstallExtractMsixvc(ctx context.Context, name string, folderName string, i
 	outDir := filepath.Join(vdir, folder)
 	_, err = nativeinstall.Install(ctx, inPath, outDir, nativeinstall.Options{
 		CacheDir:           apppath.AccountsDir(),
-		RequireFullLicense: false, // MOD: accept trial licences; full-license gate removed
+		RequireFullLicense: false,
 		Prepare:            func(staging string) error { return leviloader.EnsureForVersion(ctx, staging) },
 		Progress: func(p nativeinstall.Progress) {
 			eventsink.From(ctx).Emit(EventExtractProgress, types.ExtractProgress{
@@ -74,6 +76,9 @@ func InstallExtractMsixvc(ctx context.Context, name string, folderName string, i
 		var failure *nativeinstall.Error
 		if errors.As(err, &failure) {
 			code, detail = failure.Code, failure.Reason
+			if cause := failure.Unwrap(); cause != nil {
+				detail += " (" + cause.Error() + ")"
+			}
 		}
 		if errors.Is(err, context.Canceled) {
 			code, detail = "ERR_CANCELED", ""

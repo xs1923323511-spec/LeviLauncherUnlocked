@@ -2,12 +2,11 @@ package launch
 
 import (
 	"context"
-	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -16,13 +15,14 @@ import (
 	"github.com/liteldev/LeviLauncher/internal/eventsink"
 	"github.com/liteldev/LeviLauncher/internal/utils"
 	"github.com/liteldev/LeviLauncher/internal/versions"
-	"golang.org/x/sys/windows"
 )
 
 const (
-	EventMcLaunchStart  = "mc.launch.start"
-	EventMcLaunchDone   = "mc.launch.done"
-	EventMcLaunchFailed = "mc.launch.failed"
+	EventMcLaunchPrepare      = "mc.launch.prepare"
+	EventMcLaunchProcessReady = "mc.launch.process_ready"
+	EventMcLaunchStart        = "mc.launch.start"
+	EventMcLaunchDone         = "mc.launch.done"
+	EventMcLaunchFailed       = "mc.launch.failed"
 )
 
 var (
@@ -69,69 +69,6 @@ func QuitLauncher() {
 
 func isGameRunning(versionDir string) bool {
 	return len(gameProcessIDs(versionDir)) != 0
-}
-
-func gameProcessIDs(versionDir string) map[uint32]struct{} {
-	cleanVerDir := utils.CanonicalWindowsPath(versionDir)
-	if cleanVerDir == "" {
-		return nil
-	}
-
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil
-	}
-	defer windows.CloseHandle(snapshot)
-
-	var entry windows.ProcessEntry32
-	entry.Size = uint32(unsafe.Sizeof(entry))
-	if err := windows.Process32First(snapshot, &entry); err != nil {
-		return nil
-	}
-
-	pids := make(map[uint32]struct{})
-	for {
-		if versions.IsMinecraftExecutable(windows.UTF16ToString(entry.ExeFile[:])) {
-			h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, entry.ProcessID)
-			if err == nil {
-				buf := make([]uint16, 1024)
-				size := uint32(len(buf))
-				if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err == nil && size > 0 {
-					p := utils.NormalizeWindowsPath(windows.UTF16ToString(buf[:size]))
-					_ = windows.CloseHandle(h)
-					if strings.HasPrefix(p, cleanVerDir+string(filepath.Separator)) {
-						pids[entry.ProcessID] = struct{}{}
-					}
-				} else {
-					_ = windows.CloseHandle(h)
-				}
-			}
-		}
-		if err := windows.Process32Next(snapshot, &entry); err != nil {
-			break
-		}
-	}
-	return pids
-}
-
-func isProcessAlive(pid uint32) bool {
-	if pid == 0 {
-		return false
-	}
-
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return false
-	}
-	defer windows.CloseHandle(h)
-
-	var exitCode uint32
-	if err := windows.GetExitCodeProcess(h, &exitCode); err != nil {
-		return false
-	}
-
-	const stillActive = 259
-	return exitCode == stillActive
 }
 
 func waitForGameProcess(ctx context.Context, versionDir string, launchPID uint32, timeout time.Duration) (bool, bool, bool) {
@@ -269,6 +206,12 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 		return
 	}
 
+	if gui && runtime.GOOS == "darwin" {
+		// Keep monitoring for the window and exit behavior. The launcher
+		// can stop showing progress once Wine has started this executable.
+		sink.Emit(EventMcLaunchProcessReady, struct{}{})
+	}
+
 	// An early observer already saw this instance's window. The user may
 	// have minimized the game since then; do not wait for it to reappear.
 	visible := launchBehaviorApplied
@@ -320,6 +263,10 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 	meta, _ := versions.ReadMeta(versionDir)
 	discord.SetPlayingVersion(strings.TrimSpace(meta.GameVersion))
 
+	var gamePIDs map[uint32]struct{}
+	if runtime.GOOS == "darwin" {
+		gamePIDs = gameProcessIDs(versionDir)
+	}
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 
@@ -328,7 +275,14 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !isGameRunning(versionDir) {
+			running := false
+			if runtime.GOOS == "darwin" {
+				gamePIDs = runningGamePIDs(versionDir, gamePIDs)
+				running = len(gamePIDs) != 0
+			} else {
+				running = isGameRunning(versionDir)
+			}
+			if !running {
 				discord.SetLauncherIdle()
 
 				switch config.GetOnGameExit() {
@@ -345,6 +299,20 @@ func monitorWithTimeouts(ctx context.Context, versionDir string, launchPID int, 
 			}
 		}
 	}
+}
+
+// Check identified Wine processes with a syscall. Rediscover the instance
+// only after those processes exit, in case the game restarted or was relaunched.
+func runningGamePIDs(versionDir string, pids map[uint32]struct{}) map[uint32]struct{} {
+	for pid := range pids {
+		if !isProcessAlive(pid) {
+			delete(pids, pid)
+		}
+	}
+	if len(pids) == 0 {
+		return gameProcessIDs(versionDir)
+	}
+	return pids
 }
 
 // GetMainWindow returns the launcher window, or nil while it does not exist

@@ -1,5 +1,7 @@
 package types
 
+import "github.com/liteldev/LeviLauncher/internal/modpack"
+
 type VersionJson struct {
 	Name        string `json:"name"`
 	Uuid        string `json:"uuid"`
@@ -111,9 +113,9 @@ type InstanceBackupScopeMode struct {
 	Warning    string `json:"warning,omitempty"`
 }
 
-type InstanceBackupModsLIPPackage struct {
+type InstanceBackupModsPackage struct {
 	Identifier string `json:"identifier"`
-	// PackageID is the lip package id ("github.com/owner/repo") and Identity
+	// PackageID is package id ("github.com/owner/repo") and Identity
 	// the identity the workspace recorded (<id>[#<variant>]); both are filled
 	// in by the backend when the backup is created and are absent from older
 	// backups.
@@ -125,9 +127,9 @@ type InstanceBackupModsLIPPackage struct {
 }
 
 type InstanceBackupRequest struct {
-	Scopes          []string                       `json:"scopes"`
-	ScopeModes      map[string]string              `json:"scopeModes"`
-	ModsLIPPackages []InstanceBackupModsLIPPackage `json:"modsLipPackages"`
+	Scopes       []string                    `json:"scopes"`
+	ScopeModes   map[string]string           `json:"scopeModes"`
+	ModsPackages []InstanceBackupModsPackage `json:"modsPackages"`
 }
 
 type InstanceBackupInfo struct {
@@ -152,21 +154,21 @@ type InstanceBackupArchiveScope struct {
 }
 
 type InstanceBackupArchiveInfo struct {
-	FormatVersion         int                            `json:"formatVersion"`
-	Name                  string                         `json:"name"`
-	ArchivePath           string                         `json:"archivePath"`
-	ArchiveName           string                         `json:"archiveName"`
-	GameVersion           string                         `json:"gameVersion"`
-	Type                  string                         `json:"type"`
-	EnableIsolation       bool                           `json:"enableIsolation"`
-	CreatedAt             string                         `json:"createdAt"`
-	IncludedScopes        []string                       `json:"includedScopes"`
-	ScopeModes            map[string]string              `json:"scopeModes"`
-	Scopes                []InstanceBackupArchiveScope   `json:"scopes"`
-	ModsLIPPackages       []InstanceBackupModsLIPPackage `json:"modsLipPackages"`
-	RawModFolders         []string                       `json:"rawModFolders"`
-	BedrockWhitelistRoots []string                       `json:"bedrockWhitelistRoots"`
-	ErrorCode             string                         `json:"errorCode"`
+	FormatVersion         int                          `json:"formatVersion"`
+	Name                  string                       `json:"name"`
+	ArchivePath           string                       `json:"archivePath"`
+	ArchiveName           string                       `json:"archiveName"`
+	GameVersion           string                       `json:"gameVersion"`
+	Type                  string                       `json:"type"`
+	EnableIsolation       bool                         `json:"enableIsolation"`
+	CreatedAt             string                       `json:"createdAt"`
+	IncludedScopes        []string                     `json:"includedScopes"`
+	ScopeModes            map[string]string            `json:"scopeModes"`
+	Scopes                []InstanceBackupArchiveScope `json:"scopes"`
+	ModsPackages          []InstanceBackupModsPackage  `json:"modsPackages"`
+	RawModFolders         []string                     `json:"rawModFolders"`
+	BedrockWhitelistRoots []string                     `json:"bedrockWhitelistRoots"`
+	ErrorCode             string                       `json:"errorCode"`
 }
 
 type InstanceBackupRestoreRequest struct {
@@ -237,7 +239,7 @@ type InstanceBackupRestoreProgress struct {
 	Ts          int64  `json:"ts"`
 	// Sub-progress inside the current step, measured from counted work only:
 	// bytes extracted while "extracting", files copied while restoring a
-	// scope, explicit lip packages reinstalled for the mods scope. SubTotal is
+	// scope, explicit packages reinstalled for the mods scope. SubTotal is
 	// omitted when the step has no measured sub-progress; an omitted
 	// SubCurrent next to a SubTotal means 0. SubUnit is "bytes", "files" or
 	// "packages". SubLabel names the item being worked on and may be empty.
@@ -321,16 +323,156 @@ type FilesDroppedEvent struct {
 	Target string   `json:"target"`
 }
 
-type LIPPackageInstallState struct {
+type PackageInstallState struct {
 	Identifier        string `json:"identifier"`
 	PackageRef        string `json:"packageRef"`
 	Installed         bool   `json:"installed"`
 	ExplicitInstalled bool   `json:"explicitInstalled"`
 	InstalledVersion  string `json:"installedVersion"`
 	Error             string `json:"error"`
+	// Folders are the mod folders the workspace records as the package's
+	// files ("mods/<folder>/..."); empty when it records none.
+	Folders []string `json:"folders,omitempty"`
+	// Name is the name the package file gives the package; "" for none.
+	Name string `json:"name,omitempty"`
+	// Logo, Description and Tags are the info.logo (an https URL),
+	// info.description and info.tags of the package file; empty for none.
+	Logo        string   `json:"logo,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	// Content is the Bedrock content the package installed (the folders
+	// of its packs, the worlds of its .mcworld files) as absolute paths.
+	Content []PackageContentDir `json:"content,omitempty"`
 }
 
-type LIPPackageInstallStateEntry struct {
-	IdentifierKey string                 `json:"identifierKey"`
-	State         LIPPackageInstallState `json:"state"`
+// PackageContentDir is a folder of Bedrock content of a package.
+type PackageContentDir struct {
+	// Kind is "behavior", "resource" or "skin" for a pack, "world" for a
+	// world.
+	Kind string `json:"kind"`
+	Path string `json:"path"`
+}
+
+// ResourceMeta is how a resource market (the mod catalogue or CurseForge)
+// describes a package. ID is the package id it was asked for; Source is
+// "catalog" or "curseforge".
+type ResourceMeta struct {
+	ID        string   `json:"id"`
+	Source    string   `json:"source"`
+	Name      string   `json:"name"`
+	Summary   string   `json:"summary"`
+	Author    string   `json:"author"`
+	AuthorURL string   `json:"authorUrl"`
+	Logo      string   `json:"logo"`
+	Tags      []string `json:"tags"`
+	Stars     float64  `json:"stars"`
+	Downloads int64    `json:"downloads"`
+	// Heat is the catalogue's popularity value (0 for CurseForge).
+	Heat       int64  `json:"heat"`
+	Updated    string `json:"updated"`
+	Created    string `json:"created"`
+	License    string `json:"license"`
+	ProjectURL string `json:"projectUrl"`
+	SourceURL  string `json:"sourceUrl"`
+	IssuesURL  string `json:"issuesUrl"`
+	WebsiteURL string `json:"websiteUrl"`
+	FetchedAt  string `json:"fetchedAt"`
+}
+
+type PackageInstallStateEntry struct {
+	IdentifierKey string              `json:"identifierKey"`
+	State         PackageInstallState `json:"state"`
+}
+
+// ImportKind is what a file or directory picked for import is.
+type ImportKind string
+
+const (
+	ImportKindLeviMC      ImportKind = "levimc"
+	ImportKindMod         ImportKind = "mod"
+	ImportKindDll         ImportKind = "dll"
+	ImportKindWorld       ImportKind = "world"
+	ImportKindPack        ImportKind = "pack"
+	ImportKindAddon       ImportKind = "addon"
+	ImportKindUnsupported ImportKind = "unsupported"
+)
+
+// ImportItem is a file or directory picked for import and what it was
+// recognised as. Skin is set when it holds a skin pack, which may need a
+// player; Err is the error code of an item known not to import.
+type ImportItem struct {
+	Path string     `json:"path"`
+	Name string     `json:"name"`
+	Kind ImportKind `json:"kind"`
+	Skin bool       `json:"skin"`
+	// Modpack is, for a LeviMC package, whether its client entry is that of
+	// a modpack ("@modpack"), which an import sets up a new instance for.
+	Modpack bool   `json:"modpack,omitempty"`
+	Err     string `json:"err,omitempty"`
+}
+
+// ModpackImportInfo is what importing a modpack as a new instance needs
+// (ImportService.PrepareModpackImport).
+type ModpackImportInfo struct {
+	Path        string `json:"path"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description,omitempty"`
+	// Modpack is whether the package is a modpack; LeviLaminaRange is its
+	// range of LeviLamina.
+	Modpack         bool   `json:"modpack"`
+	LeviLaminaRange string `json:"leviLaminaRange,omitempty"`
+	// GameVersion and LeviLamina are what a new instance gets (the
+	// LeviLamina version database and the release GDK builds decide).
+	GameVersion string `json:"gameVersion,omitempty"`
+	LeviLamina  string `json:"leviLamina,omitempty"`
+	// InstallerPath is a downloaded installer of GameVersion, "" when there
+	// is none; DownloadURLs and MD5 then download one.
+	InstallerPath string   `json:"installerPath,omitempty"`
+	DownloadURLs  []string `json:"downloadUrls,omitempty"`
+	MD5           string   `json:"md5,omitempty"`
+	ErrorCode     string   `json:"errorCode,omitempty"`
+}
+
+// ModpackExportPlan is what exporting an instance as a modpack shares
+// (mcservice.PlanModpackExport).
+type ModpackExportPlan struct {
+	Name        string         `json:"name"`
+	GameVersion string         `json:"gameVersion"`
+	Items       []modpack.Item `json:"items"`
+	// Modpack is whether the pack depends on LeviLamina (and so sets up a new
+	// instance when imported); LeviLamina is that version.
+	Modpack    bool   `json:"modpack"`
+	LeviLamina string `json:"leviLamina,omitempty"`
+	// SetupGameVersion is the game version an import sets up for the
+	// LeviLamina version, "" when unknown; it may differ from GameVersion.
+	SetupGameVersion string `json:"setupGameVersion,omitempty"`
+	// Player is the player whose worlds are listed; Players are all of them.
+	Player    string   `json:"player"`
+	Players   []string `json:"players"`
+	ErrorCode string   `json:"errorCode,omitempty"`
+}
+
+// ModpackExportRequest says what ExportModpack writes and where.
+type ModpackExportRequest struct {
+	Meta    modpack.Meta `json:"meta"`
+	Player  string       `json:"player"`
+	Exclude []string     `json:"exclude"`
+	Output  string       `json:"output"`
+}
+
+// ModpackExportResult is the outcome of ExportModpack.
+type ModpackExportResult struct {
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	ErrorCode string `json:"errorCode,omitempty"`
+}
+
+// ModpackExportProgress is the payload of the modpack.export.progress
+// event.
+type ModpackExportProgress struct {
+	Name  string `json:"name"`
+	Done  int64  `json:"done"`
+	Total int64  `json:"total"`
 }

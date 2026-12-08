@@ -1,20 +1,18 @@
-# LeviLauncherUnlocked
+# LeviLauncherUnlocked（预发布版）
 
-基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) 的 **Minecraft 基岩版（Bedrock Edition）** 启动器二改版本，面向 **Windows**。
+基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) **v1.2.0-beta.6** 的 **Minecraft 基岩版（Bedrock Edition）** 启动器二改版本，面向 **Windows**。
 
-在完整保留上游功能的前提下，移除了启动器对微软商店授权的依赖，并让游戏内不再显示试用模式。
+保留上游全部功能，只做一件事：让启动器安装的游戏进入后不再显示试用模式。
 
-本仓库持续维护，会跟随上游更新。所有改动都在本仓库中开源可查。
+请自行评估并遵守所在地区的法律法规与服务条款。
 
 ---
 
 ## 目录
 
-- [这个项目做什么](#这个项目做什么)
+- [这个版本做了什么](#这个版本做了什么)
 - [功能](#功能)
-  - [上游原有功能（全部保留）](#上游原有功能全部保留)
-  - [本版本新增](#本版本新增)
-  - [二改改动清单](#二改改动清单)
+- [二改改动清单](#二改改动清单)
 - [下载与安装](#下载与安装)
 - [使用说明](#使用说明)
 - [常见问题](#常见问题)
@@ -25,14 +23,15 @@
 
 ---
 
-## 这个项目做什么
+## 这个版本做了什么
 
-Microsoft Store 版 Minecraft 基岩版在没有正版授权时会有两层限制：
+Minecraft 基岩版在没有正版授权时，游戏进程向 Xbox / Store 服务查询授权会拿到试用状态，进游戏后显示「试用版」，功能受限。
 
-1. **启动器安装阶段**：拉取游戏包时，微软授权服务返回 `Trial`（试用许可）或 `not_entitled`（未授权），启动器直接中断，游戏装不上。
-2. **游戏运行阶段**：即使装上了，游戏进程向 Xbox / Store 服务查询授权时拿到的是试用状态，进游戏后显示「试用版」，功能受限。
+从 v1.2.0-beta.5 起，上游已经取消了启动器安装阶段的授权检查，所以安装本身不再需要拥有游戏。但游戏内的试用状态仍然存在。
 
-本版本针对这两层分别做了处理，让你自己下载和安装的游戏能够正常进入并完整运行。
+本版本只处理这一层：启动器会把一个授权解除模块部署到每个实例，游戏启动时由加载器载入，使游戏内显示为已授权。
+
+**除此之外没有任何其他改动。**
 
 ---
 
@@ -49,22 +48,22 @@ Microsoft Store 版 Minecraft 基岩版在没有正版授权时会有两层限�
 - 世界、资源包、行为包、皮肤包、截图的统一管理
 - 实例备份与还原
 - CurseForge 与 LeviMC 模组仓库对接
-- 多语言界面（简体中文、繁体中文、英语、日语、韩语、俄语、德语、法语、西班牙语、葡萄牙语、意大利语、波兰语）
+- 多语言界面
 
 ### 本版本新增
 
 | 功能 | 说明 |
 | --- | --- |
-| **安装不再被授权中断** | 微软返回试用许可或账号未授权时，GDK 版本依旧可以正常下载与安装 |
 | **游戏内不再显示试用模式** | 新装实例与已有实例都会自动生效，覆盖 GDK 与 UWP x64 |
-| **授权状态统一显示为已授权** | 界面账号面板与命令行输出保持一致 |
 | **模组列表不显示内部模块** | 保持列表整洁，不影响其他模组的识别、启用与更新 |
 
-以上全部自动完成，不需要任何手动配置或额外操作。
+以上全部自动完成，不需要任何手动配置。
 
-### 二改改动清单
+---
 
-按 GPL-3.0 的要求，这里列出相对于上游的全部修改。每处改动在源码中均以 `MOD:` 注释标记，可用下面的命令定位：
+## 二改改动清单
+
+按 GPL-3.0 的要求，这里列出相对于上游 `v1.2.0-beta.6` 的全部修改。源码中均以 `MOD:` 注释标记：
 
 ```bash
 grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
@@ -72,23 +71,15 @@ grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
 
 | 文件 | 改动内容 |
 | --- | --- |
-| `internal/nativeinstall/license_windows.go` | 接受试用许可，不再因许可类型不是 Full 而中断 |
-| `internal/nativeinstall/entitlements_windows.go` | 授权状态查询直接返回已授权，不请求微软授权服务 |
-| `internal/nativeinstall/install_windows.go` | 安装时优先使用本地提供的内容密钥 |
-| `internal/mcservice/installer.go` | 安装选项不再强制要求完整授权 |
-| `internal/app/service_user.go` | 账号服务的授权信息返回已授权 |
+| `internal/leviloader/leviloader.go` | 内嵌授权解除模块，并在每个实例自动部署 |
 | `internal/app/service_mods.go` | 对外模组列表过滤内部模块 |
-| `internal/leviloader/leviloader.go` | 内嵌授权解除模块，并在每个实例自动部署与刷新 |
-| `internal/launch/launch.go` | 窗口检测增加容错，放宽等待上限 |
-| `internal/cli/cmd_installer.go` | 命令行授权状态显示 |
-| `internal/cli/cmd_create.go` | 命令行安装前的授权门禁 |
-| `internal/cli/cmd_account.go` | 命令行账号授权状态 |
-| `internal/update/update.go` | 版本信息 |
-| `frontend/src/components/UserAvatar.tsx` | 界面账号面板的授权状态 |
-| `frontend/src/utils/modIntelligenceResolver.ts` | 界面模组列表过滤 |
-| `internal/cli/cmd_account_test.go`<br>`internal/cli/cmd_create_test.go`<br>`internal/cli/cmd_mod_test.go` | 适配上述行为的单元测试 |
+| `frontend/src/utils/modIntelligenceResolver.ts` | 界面模组列表同步过滤 |
+| `internal/update/update.go` | 版本号改为 `1.2.0-beta.6` |
+| `build/windows/info.json` | 可执行文件的版本信息 |
 
-如需精确对照，可与上游对应版本的 tag 做 diff。
+> 安装阶段的授权检查**没有**改动——上游 beta5 已经不需要了。
+
+如需精确对照，可与上游 tag `v1.2.0-beta.6` 做 diff。
 
 ---
 
@@ -96,7 +87,7 @@ grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
 
 ### 1. 下载
 
-前往 **Releases** 页面获取最新构建：
+前往 **Releases** 页面获取构建：
 
 **[→ 前往 Releases 下载](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)**
 
@@ -175,13 +166,31 @@ LeviLauncher.exe install <版本>       # 安装版本
 
 缺少运行库。按 [安装运行库](#2-安装运行库重要) 装好 **VC++ 2015-2022 x64** 和 **Xbox Gaming Services** 后重试。
 
+### Q：安装时报错，提示「微软未签发设备许可令牌」或 `TLS handshake timeout`
+
+**这是代理或网络加速器导致的。** 微软的授权服务器（`login.live.com`）经过某些代理时 TLS 握手会超时。
+
+解决办法：
+
+1. **临时关闭代理**，安装完成后再打开
+2. 或在代理软件里把 `microsoft.com`、`live.com`、`xboxlive.com` 设为直连
+3. 顺带确认系统时间准确（设置 → 时间和语言 → 自动设置时间）
+
+报错时也可以点界面上的「运行诊断」，它会指出具体是哪个环节失败。
+
 ### Q：点启动后提示「游戏未能正常启动」，技术详情写着 `the game process is running but never showed a window`
 
 这表示启动器在规定时间内没检测到游戏窗口。常见原因：
 
 1. **首次启动较慢**：游戏首次运行要注册 GDK 包、初始化缓存、编译光影着色器，耗时可能超过一分钟。耐心等待，或再点一次启动。
-2. **光影包有问题**：某些光影包语法有错误（日志里会出现 `#endif without #if` 之类），会让渲染管线初始化异常。换一个光影包试试。
+2. **光影包有问题**：某些光影包语法有错误，会让渲染管线初始化异常。换一个光影包试试。
 3. **游戏确实崩溃**：打开「打开日志文件夹」，查看 `logs` 目录下最新的 `.log`，里面有 mod 加载的详细过程。
+
+### Q：退出游戏后马上再点启动，界面卡在「正在启动」
+
+这是已知问题。此时启动器界面的按钮会失效，**关闭启动器重新打开**即可恢复。
+
+规避方法：退出游戏后等待十几秒再点启动。
 
 ### Q：游戏内还是显示试用版
 
@@ -189,12 +198,6 @@ LeviLauncher.exe install <版本>       # 安装版本
 2. 进入实例目录，检查 `<实例>\mods\MCPatcher\` 是否存在 `mcpatcher_core.dll` 与 `manifest.json`
 3. 确认 `manifest.json` 里的 `"type"` 是 `preload-native`
 4. 如果目录缺失，重启一次启动器（启动前会自动重新部署）
-
-### Q：退出游戏后马上再点启动，界面卡在「正在启动」
-
-这是已知问题。此时启动器界面的按钮会失效，**关闭启动器重新打开**即可恢复。
-
-规避方法：退出游戏后等待十几秒再点启动。
 
 ### Q：同时装了 LeviLamina 和本启动器，mod 该怎么放
 
@@ -211,17 +214,9 @@ LeviLauncher.exe install <版本>       # 安装版本
 
 这是**正常现象**。该模块是启动器内部使用的，故意不在列表里显示，但它照常被加载、照常生效。其他模组的识别与管理不受影响。
 
-### Q：安装时提示 `ERR_LICENSE_FULL_REQUIRED` 或 `ERR_LICENSE_NOT_ENTITLED`
-
-本版本已经绕过这类授权检查。如果仍出现，说明用的不是本仓库的构建，请从 Releases 重新下载。
-
-### Q：游戏启动后中文显示成方框或乱码
-
-系统缺少中文字体，或游戏语言设置异常。在实例设置里切换一次语言，或在系统里安装微软雅黑等中文字体。
-
 ### Q：能不能在别的系统上用
 
-仅支持 **Windows 10 / 11（x64）**。上游没有 macOS、Linux 或 iOS 版本。
+仅支持 **Windows 10 / 11（x64）**。
 
 ---
 
@@ -243,7 +238,7 @@ go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.19
 go install github.com/go-task/task/v3/cmd/task@latest
 ```
 
-> 仓库里已经包含编译必需的两个原生 DLL，**不需要** xmake 或 MSVC 重新编译原生组件。
+> 仓库里已经包含编译必需的两个原生 DLL，**不需要** xmake 或 MSVC 重新编译它们。
 
 ### 构建步骤
 
@@ -268,12 +263,6 @@ go build -tags production -trimpath -buildvcs=false \
 
 产物是 `bin/LeviLauncher.exe`。
 
-也可以直接用 Taskfile（会额外调用 xmake 重编原生 DLL，一般用不上）：
-
-```bash
-task windows:build PRODUCTION=true ARCH=amd64
-```
-
 ### 目录说明
 
 ```text
@@ -293,7 +282,7 @@ LeviLauncherUnlocked/
 
 ### 重新编译 mcpatcher_core.dll
 
-仓库里的 `internal/leviloader/mcpatcher_core.dll` 已经是编译好的成品，直接 `go build` 即可。只有需要修改它的行为时才要重新编译，步骤如下。
+仓库里的 `internal/leviloader/mcpatcher_core.dll` 已经是编译好的成品，直接 `go build` 即可。只有需要修改它的行为时才要重新编译。
 
 先取源码（`Hijack` 是工程目录名）：
 
@@ -329,7 +318,7 @@ msbuild Hijack.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64
 ### 发布新版本
 
 1. 同步上游源码，重新应用二改补丁
-2. 调整 `build/config.yml` 的 `version` 与 `internal/update/update.go` 的 `appVersion`
+2. 调整 `build/config.yml`、`build/windows/info.json` 与 `internal/update/update.go` 的版本
 3. 按上面步骤构建
 4. 打包 `LeviLauncher.exe` 与协议文件
 5. 在 GitHub 页面新建 Release，上传构建物与源码包
@@ -364,10 +353,9 @@ msbuild Hijack.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64
 
 | 项目 | 许可 | 用途 |
 | --- | --- | --- |
-| [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) | GPL-3.0-only | 基础启动器，界面、后端、包管理、内容管理等绝大部分代码 |
+| [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) | GPL-3.0-only | 基础启动器 |
 | [LiteLDev/LeviLamina](https://github.com/LiteLDev/LeviLamina) | LGPL-3.0 | `preload-native` 原生模组加载机制 |
 | [xodus-gaming/xodus](https://github.com/xodus-gaming/xodus) | GPL-3.0 | 商店设备、授权与 XVD 格式实现参考 |
-| [axrona/go-discordrpc](https://github.com/axrona/go-discordrpc) | GPL-3.0 | Discord 状态集成 |
 | [wailsapp/wails](https://github.com/wailsapp/wails) | MIT | 桌面应用框架 |
 | [go-task/task](https://github.com/go-task/task) | MIT | 构建任务编排 |
 
@@ -385,11 +373,13 @@ msbuild Hijack.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64
 
 针对当前游戏版本做了以下调整（相对原仓库代码）：
 
-- 改为静态链接 C 运行时（`/MT`），不再向游戏进程引入 `MSVCP140` / `VCRUNTIME140`，避免与游戏自带的运行时冲突
+- 改为静态链接 C 运行时（`/MT`），不再向游戏进程引入 `MSVCP140` / `VCRUNTIME140`
 - 移除 `APISet` 中的 `std::string` 与 `std::mutex`，改用定长缓冲与 `CRITICAL_SECTION`；`initXStoreAPISet` 不再使用 `new[]`
 - `DllMain` 中不再调用 `exit()` 与 `MessageBoxA()`：前者会在持有加载器锁时终止宿主进程，会导致游戏无日志退出
 - hook 初始化移到工作线程执行，不在 `DllMain` 里分配内存
 - 用 `GetModuleHandleEx(PIN)` 固定模块，防止被加载器卸载后钩子指向已释放内存
+
+原作者未提供 LICENSE 文件，该代码的著作权归其所有。
 
 MCPatcher 项目自述其上游为 MCUnlock++，一并致谢。
 

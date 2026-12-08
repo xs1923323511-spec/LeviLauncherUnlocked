@@ -9,12 +9,15 @@ export const ROUTE_LABEL_KEYS: Record<string, string> = {
   [ROUTES.instanceSettings]: "versions.edit.title",
   [ROUTES.mods]: "nav.mods",
   [ROUTES.curseForge]: "CurseForge",
-  [ROUTES.curseForgeMod]: "nav.mod_details",
-  [ROUTES.lip]: "lip.title",
-  [ROUTES.lipPackage]: "nav.package_details",
+  // The detail pages of the Marketplace (LeviMC and CurseForge) alike.
+  [ROUTES.curseForgeMod]: "resource.details_title",
+  [ROUTES.modCatalog]: "catalog.title",
+  [ROUTES.modPackage]: "resource.details_title",
   [ROUTES.content]: "launcherpage.content_manage",
+  [ROUTES.contentPackages]: "contentpage.packages",
   [ROUTES.contentWorlds]: "contentpage.worlds",
   [ROUTES.contentWorldEditor]: "contentpage.world_leveldat_editor",
+  [ROUTES.contentItem]: "resource.details_title",
   [ROUTES.contentResourcePacks]: "contentpage.resource_packs",
   [ROUTES.contentBehaviorPacks]: "contentpage.behavior_packs",
   [ROUTES.contentSkinPacks]: "contentpage.skin_packs",
@@ -28,7 +31,7 @@ export const ROUTE_LABEL_KEYS: Record<string, string> = {
 
 export const getRouteLabelKey = (pathname: string): string => {
   if (ROUTE_LABEL_KEYS[pathname]) return ROUTE_LABEL_KEYS[pathname];
-  for (const route of [ROUTES.curseForgeMod, ROUTES.lipPackage]) {
+  for (const route of [ROUTES.curseForgeMod, ROUTES.modPackage]) {
     const parent = route.slice(0, route.indexOf("/:id"));
     if (pathname === parent || pathname.startsWith(`${parent}/`)) {
       return ROUTE_LABEL_KEYS[route];

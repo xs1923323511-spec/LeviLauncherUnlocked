@@ -7,18 +7,19 @@ import {
   LAUNCHER_PLATFORM,
   LAUNCHER_SIDE,
   launcherEntries,
-  parseLipCatalog,
-  parseLipModDetail,
+  detailIsModpack,
+  parseModCatalog,
+  parseCatalogModDetail,
   preferredVariant,
   qualifyingVariants,
   selfVariantAliases,
   splitDependency,
   variantFiles,
   variantIdentifier,
-  type LipCatalogEntry,
-  type LipModDetail,
-  type LipVariantFile,
-} from "./lipCatalog";
+  type ModCatalogEntry,
+  type CatalogModDetail,
+  type PackageVariantFile,
+} from "./modCatalog";
 
 export const EMPTY_CONTENT_ROOTS = {
   base: "",
@@ -63,10 +64,12 @@ export function resolveContentPath(
     const direct = kind === "minecraftWorlds" ? roots.worlds
       : kind === "skin_packs" ? roots.skinPacks
       : kind === "Screenshots" ? roots.screenshots : "";
-    return direct || (roots.comMojangRoot ? `${roots.comMojangRoot}\\${kind}` : "");
+    const separator = roots.comMojangRoot?.startsWith("/") ? "/" : "\\";
+    return direct || (roots.comMojangRoot ? `${roots.comMojangRoot.replace(/[\\/]+$/, "")}${separator}${kind}` : "");
   }
   if (!roots.usersRoot || !player || player === "." || player === ".." || /[\\/:]/.test(player)) return "";
-  return `${roots.usersRoot}\\${player}\\games\\com.mojang\\${kind}`;
+  const separator = roots.usersRoot.startsWith("/") ? "/" : "\\";
+  return [roots.usersRoot, player, "games", "com.mojang", kind].join(separator);
 }
 
 export async function listPlayers(usersRoot: string, throwOnError = false): Promise<string[]> {
@@ -74,7 +77,7 @@ export async function listPlayers(usersRoot: string, throwOnError = false): Prom
   const entries = await listDirectories(usersRoot, throwOnError);
   return entries
     .map((e) => e.name)
-    .filter((n) => n && n !== "9556213259376595538");
+    .filter((n) => n && n.toLowerCase() !== "shared" && n !== "9556213259376595538");
 }
 
 let cachedUsersRoot = "";
@@ -115,41 +118,43 @@ export function resolvePlayerDisplayName(
   return typeof gt === "string" && gt.trim() ? gt : key;
 }
 
-// ------------------------------------------------------------------ lip catalogue
+// ------------------------------------------------------------------ package catalogue
 //
 // The catalogue is levimc.org/mods, read from its JSON at
-// levimc.org/api/v4/mods/ (lip v0.40's keys; /mods/ itself keeps the JSON from
-// before version 4 for older launchers): its index (`index.json`) lists every mod
+// levimc.org/api/v5/mods/ (the keys of package format 4 with "side" and "platform", a tooth.json
+// version's legacy client variants folded; levimc.org keeps version 4 for older launchers): its index (`index.json`) lists every mod
 // with what the filters need, and each mod's detail (`<id>/index.json`) its
 // versions, each with variants of entries {side, platform, deps}. The
-// launcher installs for the client on its platform (lipCatalog.ts
+// launcher installs for the client on its platform (modCatalog.ts
 // LAUNCHER_SIDE / LAUNCHER_PLATFORM): it lists the mods whose latest version
 // has such an entry, and offers the variants that have one (rule A2 picks
-// the default). The pure logic lives in lipCatalog.ts.
+// the default). The pure logic lives in modCatalog.ts.
 
-const LIP_MODS_BASE_URL = "https://levimc.org/api/v4/mods/";
-const LIP_INDEX_URL = `${LIP_MODS_BASE_URL}index.json`;
-const LIP_DETAIL_FETCH_CONCURRENCY = 8;
+const PKG_MODS_BASE_URL = "https://levimc.org/api/v5/mods/";
+const PKG_INDEX_URL = `${PKG_MODS_BASE_URL}index.json`;
+const PKG_DETAIL_FETCH_CONCURRENCY = 8;
 
 /** A variant the launcher can install: `packageIdentifier` is `<id>#<variant>` (`<id>#` for the default `""`). */
-export interface LIPPackageVariantOption {
+export interface PackageVariantOption {
   key: string;
   packageIdentifier: string;
 }
 
 /** One version of a variant, for the launcher's side and platform. */
-export interface LIPPackageFileInfo {
+export interface PackageFileInfo {
   version: string;
   prerelease: boolean;
   released?: string;
   dependencies: Record<string, string>;
   llDependencyRanges: string[];
   otherDependencies: Record<string, string>;
+  /** Whether the version is a modpack (`@modpack`). */
+  modpack?: boolean;
 }
 
-export interface LIPPackageVariantDetail extends LIPPackageVariantOption {
+export interface PackageVariantDetail extends PackageVariantOption {
   /** Newest first. */
-  files: LIPPackageFileInfo[];
+  files: PackageFileInfo[];
   versions: string[];
   llDependencyRanges: string[];
 }
@@ -158,7 +163,7 @@ export interface LIPPackageVariantDetail extends LIPPackageVariantOption {
  * A catalogue mod as the launcher lists it: the index's entry, and from its
  * detail the versions and LeviLamina ranges of the preferred variant.
  */
-export interface LIPPackageBasicInfo extends LipCatalogEntry {
+export interface PackageBasicInfo extends ModCatalogEntry {
   /** The catalogue id (`github.com/<owner>/<repo>`), the same as `id`. */
   identifier: string;
   /** The repository owner (`owner`). */
@@ -167,31 +172,33 @@ export interface LIPPackageBasicInfo extends LipCatalogEntry {
   projectUrl: string;
   /** The preferred variant's versions, newest first (empty until the detail is loaded). */
   versions: string[];
+  /** The preferred variant's releases, newest first, with their LeviLamina ranges (per-version compatibility). */
+  files?: PackageFileInfo[];
   /** LeviLamina ranges any version of the installable variants depends on. */
   llDependencyRanges: string[];
   /** The variants the launcher can install, preferred first. */
-  variants: LIPPackageVariantOption[];
+  variants: PackageVariantOption[];
   /** Rule A2's choice; "" is the default variant too, so check `variants` for whether there is one. */
   preferredVariantKey: string;
 }
 
-export interface LIPPackageDetail extends LIPPackageBasicInfo {
-  files: LIPPackageFileInfo[];
-  variantDetails: LIPPackageVariantDetail[];
+export interface PackageDetail extends PackageBasicInfo {
+  files: PackageFileInfo[];
+  variantDetails: PackageVariantDetail[];
   /** The detail as the catalogue has it (license, side, platform, readmes, dependency names...). */
-  detail: LipModDetail | null;
+  detail: CatalogModDetail | null;
 }
 
-export interface LIPSelfVariantRelation {
+export interface PackageSelfVariantRelation {
   identifier: string;
   packageName: string;
   aliases: string[];
 }
 
-type ParsedLIPIndexResult = {
-  packages: LIPPackageBasicInfo[];
-  detailsByIdentifier: Record<string, LIPPackageDetail>;
-  selfVariantRelations: LIPSelfVariantRelation[];
+type ParsedPackageIndexResult = {
+  packages: PackageBasicInfo[];
+  detailsByIdentifier: Record<string, PackageDetail>;
+  selfVariantRelations: PackageSelfVariantRelation[];
 };
 
 type ParsedSemver = {
@@ -441,12 +448,29 @@ const projectUrlOf = (identifier: string): string => {
 };
 
 /**
+ * The downloads and popularity of every mod of the last index read, by
+ * lower-case id: those the launcher does not list too (another side or
+ * platform), since they are ranked among the whole index.
+ */
+const indexStats = new Map<string, Pick<ModCatalogEntry, "downloads" | "percentile" | "heat">>();
+
+const rememberIndexStats = (entries: readonly ModCatalogEntry[]) => {
+  indexStats.clear();
+  for (const e of entries) {
+    const key = e.id.toLowerCase();
+    if (!indexStats.has(key)) {
+      indexStats.set(key, { downloads: e.downloads, percentile: e.percentile, heat: e.heat });
+    }
+  }
+};
+
+/**
  * The index entry of a mod known only from its detail (a package page opened
  * directly, a dependency outside the launcher's list): `deps` is the union
  * over the latest version's entries keyed by bare id, the mod itself left
  * out, as the index has it.
  */
-const entryFromDetail = (detail: LipModDetail): LipCatalogEntry => {
+const entryFromDetail = (detail: CatalogModDetail): ModCatalogEntry => {
   const ranges = new Map<string, string[]>();
   for (const entries of Object.values(detail.versions[0]?.variants ?? {})) {
     for (const entry of entries) {
@@ -475,6 +499,11 @@ const entryFromDetail = (detail: LipModDetail): LipCatalogEntry => {
         .map(([id, list]) => [id, list.join(" || ")]),
     ),
     stars: detail.stars,
+    // The index's downloads and rank when it was read; else ranked last,
+    // with no count to show.
+    percentile: 1,
+    heat: 0,
+    ...indexStats.get(detail.id.toLowerCase()),
     license: detail.license,
     updated: detail.updated,
     created: detail.created,
@@ -482,16 +511,18 @@ const entryFromDetail = (detail: LipModDetail): LipCatalogEntry => {
     json: "",
     requiredBy: detail.requiredBy.length,
     order: Number.MAX_SAFE_INTEGER,
+    modpack: detailIsModpack(detail),
   };
 };
 
-const toFileInfo = (file: LipVariantFile): LIPPackageFileInfo => ({
+const toFileInfo = (file: PackageVariantFile): PackageFileInfo => ({
   version: file.version,
   prerelease: file.prerelease,
   released: file.released,
   dependencies: file.deps,
   llDependencyRanges: file.llRanges,
   otherDependencies: file.otherDeps,
+  modpack: file.modpack,
 });
 
 /**
@@ -499,17 +530,17 @@ const toFileInfo = (file: LipVariantFile): LIPPackageFileInfo => ({
  * variants with an entry for the launcher's side and platform, preferred
  * (rule A2) first.
  */
-const buildLIPPackageDetail = (
-  entry: LipCatalogEntry,
-  detail: LipModDetail | null,
-): LIPPackageDetail => {
+const buildPackageDetail = (
+  entry: ModCatalogEntry,
+  detail: CatalogModDetail | null,
+): PackageDetail => {
   const names = new Set<string>();
   for (const version of detail?.versions ?? []) {
     for (const name of qualifyingVariants(version.variants, LAUNCHER_SIDE, LAUNCHER_PLATFORM)) {
       names.add(name);
     }
   }
-  const variantDetails: LIPPackageVariantDetail[] = detail
+  const variantDetails: PackageVariantDetail[] = detail
     ? [...names].sort(compareVariantNames).map((key) => {
         const files = variantFiles(detail, key, LAUNCHER_SIDE, LAUNCHER_PLATFORM).map(toFileInfo);
         return {
@@ -545,21 +576,21 @@ const buildLIPPackageDetail = (
   };
 };
 
-/** The detail document of a catalogue id (`levimc.org/api/v4/mods/<id>/index.json`). */
-const buildLIPModDetailUrl = (identifier: string): string => {
+/** The detail document of a catalogue id (`levimc.org/api/v5/mods/<id>/index.json`). */
+const buildCatalogModDetailUrl = (identifier: string): string => {
   const path = String(identifier || "")
     .trim()
     .split("#")[0]
     .replace(/^https?:\/\//, "")
     .replace(/^\/+|\/+$/g, "");
   if (!path) return "";
-  return `${LIP_MODS_BASE_URL}${path
+  return `${PKG_MODS_BASE_URL}${path
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/")}/index.json`;
 };
 
-const fetchLIPJson = async (
+const fetchPackageJson = async (
   url: string,
   signal: AbortSignal,
 ): Promise<unknown> => {
@@ -575,19 +606,19 @@ const fetchLIPJson = async (
 };
 
 /** Details by id; one that fails or is not a detail of this shape is left out. */
-const fetchLIPModDetails = async (
+const fetchCatalogModDetails = async (
   identifiers: string[],
   signal: AbortSignal,
-): Promise<Record<string, LipModDetail>> => {
-  const details: Record<string, LipModDetail> = {};
+): Promise<Record<string, CatalogModDetail>> => {
+  const details: Record<string, CatalogModDetail> = {};
   let nextIndex = 0;
   const worker = async () => {
     while (nextIndex < identifiers.length) {
       const identifier = identifiers[nextIndex++];
-      const url = buildLIPModDetailUrl(identifier);
+      const url = buildCatalogModDetailUrl(identifier);
       if (!url) continue;
       try {
-        const detail = parseLipModDetail(await fetchLIPJson(url, signal));
+        const detail = parseCatalogModDetail(await fetchPackageJson(url, signal));
         if (detail) details[identifier] = detail;
       } catch (error) {
         if (signal.aborted) throw error;
@@ -596,7 +627,7 @@ const fetchLIPModDetails = async (
   };
   await Promise.all(
     Array.from(
-      { length: Math.min(LIP_DETAIL_FETCH_CONCURRENCY, identifiers.length) },
+      { length: Math.min(PKG_DETAIL_FETCH_CONCURRENCY, identifiers.length) },
       worker,
     ),
   );
@@ -609,22 +640,22 @@ const fetchLIPModDetails = async (
  * such an alias belong to the package.
  */
 export const extractSelfVariantAliasesFromPackage = (
-  detail: Pick<LipModDetail, "id" | "versions"> | null | undefined,
+  detail: Pick<CatalogModDetail, "id" | "versions"> | null | undefined,
 ): string[] => (detail ? selfVariantAliases(detail) : []);
 
-const buildLIPIndexResult = (
-  entries: LipCatalogEntry[],
-  details: Record<string, LipModDetail>,
-): ParsedLIPIndexResult => {
-  const packages: LIPPackageBasicInfo[] = [];
-  const detailsByIdentifier: Record<string, LIPPackageDetail> = {};
-  const relations: LIPSelfVariantRelation[] = [];
+const buildPackageIndexResult = (
+  entries: ModCatalogEntry[],
+  details: Record<string, CatalogModDetail>,
+): ParsedPackageIndexResult => {
+  const packages: PackageBasicInfo[] = [];
+  const detailsByIdentifier: Record<string, PackageDetail> = {};
+  const relations: PackageSelfVariantRelation[] = [];
   for (const entry of entries) {
     if (detailsByIdentifier[entry.id]) continue;
     const detail = details[entry.id] ?? null;
-    const parsed = buildLIPPackageDetail(entry, detail);
+    const parsed = buildPackageDetail(entry, detail);
     detailsByIdentifier[entry.id] = parsed;
-    const { files: _files, variantDetails: _variants, detail: _detail, ...basic } = parsed;
+    const { variantDetails: _variants, detail: _detail, ...basic } = parsed;
     // Listed only with a variant the launcher can install (as Go and
     // LeviLauncher-Android do): the index's side and platform are unions, so an
     // entry can pass launcherEntries with none, and one whose detail failed
@@ -643,106 +674,165 @@ const buildLIPIndexResult = (
   return { packages, detailsByIdentifier, selfVariantRelations: relations };
 };
 
-let cachedLIPIndexResult: ParsedLIPIndexResult | null = null;
-let cachedLIPIndexResultPromise: Promise<ParsedLIPIndexResult> | null = null;
-const LIP_INDEX_FETCH_TIMEOUT_MS = 30_000;
+let cachedPackageIndexResult: ParsedPackageIndexResult | null = null;
+let cachedPackageIndexFetchedAt = 0;
+let cachedPackageIndexResultPromise: Promise<ParsedPackageIndexResult> | null = null;
+const cachedDirectPackageDetails = new Map<
+  string,
+  { detail: PackageDetail; fetchedAt: number }
+>();
+const PKG_INDEX_FETCH_TIMEOUT_MS = 30_000;
 
-const fetchLIPIndexResult = async (options?: {
+/**
+ * How long a loaded catalogue (and a directly fetched detail) is reused before
+ * it is fetched again, as the CLI's `catalogMaxAge`: a launcher left open then
+ * picks up new mod versions.
+ */
+export const PKG_INDEX_CACHE_TTL_MS = 30 * 60 * 1000;
+
+const isPackageCacheFresh = (fetchedAt: number): boolean =>
+  fetchedAt > 0 && Date.now() - fetchedAt < PKG_INDEX_CACHE_TTL_MS;
+
+/** Whether a catalogue is loaded and younger than {@link PKG_INDEX_CACHE_TTL_MS}. */
+export const isPackageIndexCacheFresh = (): boolean =>
+  cachedPackageIndexResult !== null && isPackageCacheFresh(cachedPackageIndexFetchedAt);
+
+// After a failed refetch the stale catalogue is served without retrying for
+// this long, so an offline launcher does not wait on the network every call.
+const PKG_INDEX_RETRY_INTERVAL_MS = 60_000;
+let pkgIndexRetryAfter = 0;
+// Loads are numbered so one that finishes after a newer one is discarded.
+let pkgIndexLoadSeq = 0;
+let pkgIndexAppliedSeq = 0;
+
+const fetchPackageIndexResult = async (options?: {
   forceRefresh?: boolean;
   signal?: AbortSignal;
-}): Promise<ParsedLIPIndexResult> => {
+}): Promise<ParsedPackageIndexResult> => {
   const forceRefresh = options?.forceRefresh === true;
-  const previous = cachedLIPIndexResult;
+  const previous = cachedPackageIndexResult;
 
-  if (!forceRefresh && cachedLIPIndexResult) {
-    return cachedLIPIndexResult;
+  if (
+    !forceRefresh &&
+    cachedPackageIndexResult &&
+    (isPackageCacheFresh(cachedPackageIndexFetchedAt) || Date.now() < pkgIndexRetryAfter)
+  ) {
+    return cachedPackageIndexResult;
   }
 
-  if (!forceRefresh && cachedLIPIndexResultPromise) {
-    return cachedLIPIndexResultPromise;
-  }
-
-  cachedLIPIndexResultPromise = (async () => {
-    const controller = new AbortController();
-    let timeoutTriggered = false;
-    const abort = () => controller.abort();
-    const timeoutId = globalThis.setTimeout(() => {
-      timeoutTriggered = true;
-      controller.abort();
-    }, LIP_INDEX_FETCH_TIMEOUT_MS);
-    if (options?.signal) {
-      if (options.signal.aborted) {
+  let load = forceRefresh ? null : cachedPackageIndexResultPromise;
+  if (!load) {
+    const seq = ++pkgIndexLoadSeq;
+    let started: Promise<ParsedPackageIndexResult> | null = null;
+    started = (async (): Promise<ParsedPackageIndexResult> => {
+      const controller = new AbortController();
+      let timeoutTriggered = false;
+      const abort = () => controller.abort();
+      const timeoutId = globalThis.setTimeout(() => {
+        timeoutTriggered = true;
         controller.abort();
-      } else {
-        options.signal.addEventListener("abort", abort, { once: true });
+      }, PKG_INDEX_FETCH_TIMEOUT_MS);
+      if (options?.signal) {
+        if (options.signal.aborted) {
+          controller.abort();
+        } else {
+          options.signal.addEventListener("abort", abort, { once: true });
+        }
       }
-    }
 
-    try {
-      // Only mods whose latest version runs on the launcher's side and
-      // platform are listed, and only theirs are fetched.
-      const entries = launcherEntries(
-        parseLipCatalog(await fetchLIPJson(LIP_INDEX_URL, controller.signal)),
-      );
-      const details = await fetchLIPModDetails(
-        entries.map((entry) => entry.id),
-        controller.signal,
-      );
-      if (entries.length > 0 && Object.keys(details).length === 0) {
-        throw new Error("Failed to fetch lip package details");
+      try {
+        // Only mods whose latest version runs on the launcher's side and
+        // platform are listed, and only theirs are fetched.
+        const all = parseModCatalog(await fetchPackageJson(PKG_INDEX_URL, controller.signal));
+        rememberIndexStats(all);
+        const entries = launcherEntries(all);
+        const details = await fetchCatalogModDetails(
+          entries.map((entry) => entry.id),
+          controller.signal,
+        );
+        if (entries.length > 0 && Object.keys(details).length === 0) {
+          throw new Error("Failed to fetch package details");
+        }
+        // A detail that failed this time is reused from the previous load (as
+        // Go's FetchDetails does); without one the mod is not listed.
+        for (const entry of entries) {
+          const old = previous?.detailsByIdentifier[entry.id]?.detail;
+          if (!details[entry.id] && old) details[entry.id] = old;
+        }
+        const result = buildPackageIndexResult(entries, details);
+        if (seq < pkgIndexAppliedSeq && cachedPackageIndexResult) {
+          return cachedPackageIndexResult;
+        }
+        pkgIndexAppliedSeq = seq;
+        cachedPackageIndexResult = result;
+        cachedPackageIndexFetchedAt = Date.now();
+        pkgIndexRetryAfter = 0;
+        return result;
+      } catch (error) {
+        pkgIndexRetryAfter = Date.now() + PKG_INDEX_RETRY_INTERVAL_MS;
+        if (timeoutTriggered) {
+          throw new Error("ERR_PKG_INDEX_TIMEOUT");
+        }
+        throw error;
+      } finally {
+        globalThis.clearTimeout(timeoutId);
+        options?.signal?.removeEventListener("abort", abort);
+        if (cachedPackageIndexResultPromise === started) {
+          cachedPackageIndexResultPromise = null;
+        }
       }
-      // A detail that failed this time is reused from the previous load (as
-      // Go's FetchDetails does); without one the mod is not listed.
-      for (const entry of entries) {
-        const old = previous?.detailsByIdentifier[entry.id]?.detail;
-        if (!details[entry.id] && old) details[entry.id] = old;
-      }
-      cachedLIPIndexResult = buildLIPIndexResult(entries, details);
-      return cachedLIPIndexResult;
-    } catch (error) {
-      if (timeoutTriggered) {
-        throw new Error("ERR_LIP_INDEX_TIMEOUT");
-      }
-      throw error;
-    } finally {
-      globalThis.clearTimeout(timeoutId);
-      options?.signal?.removeEventListener("abort", abort);
-    }
-  })();
+    })();
+    cachedPackageIndexResultPromise = started;
+    load = started;
+  }
 
   try {
-    return await cachedLIPIndexResultPromise;
+    return await load;
   } catch (error) {
-    if (cachedLIPIndexResult) {
-      return cachedLIPIndexResult;
+    // A failed (re)load keeps serving the previous catalogue, even a stale one.
+    if (cachedPackageIndexResult) {
+      return cachedPackageIndexResult;
     }
     throw error;
-  } finally {
-    cachedLIPIndexResultPromise = null;
   }
 };
 
 /** The mods the launcher lists, in the index's order. */
-export async function fetchLIPPackagesIndex(options?: {
+export async function fetchPackagesIndex(options?: {
   forceRefresh?: boolean;
   signal?: AbortSignal;
-}): Promise<LIPPackageBasicInfo[]> {
-  const result = await fetchLIPIndexResult(options);
+}): Promise<PackageBasicInfo[]> {
+  const result = await fetchPackageIndexResult(options);
   return result.packages;
 }
 
-export async function fetchLIPSelfVariantRelations(options?: {
+export async function fetchPackageSelfVariantRelations(options?: {
   forceRefresh?: boolean;
   signal?: AbortSignal;
-}): Promise<LIPSelfVariantRelation[]> {
-  const result = await fetchLIPIndexResult(options);
+}): Promise<PackageSelfVariantRelation[]> {
+  const result = await fetchPackageIndexResult(options);
   return result.selfVariantRelations;
 }
 
-const findLIPPackageDetail = (
-  detailsByIdentifier: Record<string, LIPPackageDetail>,
+/** The listed mods and their self-variant relations, from one load of the index. */
+export async function fetchPackageModsSource(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<{
+  packages: PackageBasicInfo[];
+  selfVariantRelations: PackageSelfVariantRelation[];
+}> {
+  const result = await fetchPackageIndexResult(options);
+  return {
+    packages: result.packages,
+    selfVariantRelations: result.selfVariantRelations,
+  };
+}
+
+const findPackageDetail = (
+  detailsByIdentifier: Record<string, PackageDetail>,
   identifier: string,
-): LIPPackageDetail | null => {
+): PackageDetail | null => {
   const target = String(identifier || "").trim();
   if (!target) return null;
   if (detailsByIdentifier[target]) return detailsByIdentifier[target];
@@ -769,31 +859,102 @@ const findLIPPackageDetail = (
  * launcher's side and platform comes back with no `variantDetails`. Null
  * when the catalogue has no such mod.
  */
-export async function fetchLIPPackageDetail(
+export async function fetchPackageDetail(
   identifier: string,
   options?: {
     forceRefresh?: boolean;
     signal?: AbortSignal;
   },
-): Promise<LIPPackageDetail | null> {
-  const result = await fetchLIPIndexResult(options);
-  const cached = findLIPPackageDetail(result.detailsByIdentifier, identifier);
+): Promise<PackageDetail | null> {
+  const result = await fetchPackageIndexResult(options);
+  const cached = findPackageDetail(result.detailsByIdentifier, identifier);
   if (cached?.detail) return cached;
 
-  const url = buildLIPModDetailUrl(identifier);
+  const url = buildCatalogModDetailUrl(identifier);
   if (!url || options?.signal?.aborted) return cached;
   const controller = new AbortController();
   const abort = () => controller.abort();
   options?.signal?.addEventListener("abort", abort, { once: true });
-  const timeoutId = globalThis.setTimeout(abort, LIP_INDEX_FETCH_TIMEOUT_MS);
+  const timeoutId = globalThis.setTimeout(abort, PKG_INDEX_FETCH_TIMEOUT_MS);
   try {
-    const detail = parseLipModDetail(await fetchLIPJson(url, controller.signal));
+    const detail = parseCatalogModDetail(await fetchPackageJson(url, controller.signal));
     if (!detail) return cached;
-    const parsed = buildLIPPackageDetail(cached ?? entryFromDetail(detail), detail);
+    const parsed = buildPackageDetail(cached ?? entryFromDetail(detail), detail);
     result.detailsByIdentifier[parsed.identifier] = parsed;
+    cachedDirectPackageDetails.set(parsed.identifier.toLowerCase(), {
+      detail: parsed,
+      fetchedAt: Date.now(),
+    });
     return parsed;
   } catch {
     return cached;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    options?.signal?.removeEventListener("abort", abort);
+  }
+}
+
+/**
+ * Fetches a single mod's detail directly (`<id>/index.json`) without loading
+ * the full catalogue index first. Reuses the in-memory catalogue or direct
+ * cache when available unless `forceRefresh` is true.
+ */
+export async function fetchPackageDetailDirect(
+  identifier: string,
+  options?: {
+    forceRefresh?: boolean;
+    signal?: AbortSignal;
+  },
+): Promise<PackageDetail | null> {
+  const targetBase = String(identifier || "").trim().split("#")[0].trim();
+  if (!targetBase) return null;
+
+  const cacheKey = targetBase.toLowerCase();
+  if (!options?.forceRefresh) {
+    if (cachedPackageIndexResult && isPackageCacheFresh(cachedPackageIndexFetchedAt)) {
+      const fromIndex = findPackageDetail(
+        cachedPackageIndexResult.detailsByIdentifier,
+        targetBase,
+      );
+      if (fromIndex?.detail) return fromIndex;
+    }
+    const fromDirect = cachedDirectPackageDetails.get(cacheKey);
+    if (fromDirect?.detail.detail && isPackageCacheFresh(fromDirect.fetchedAt)) {
+      return fromDirect.detail;
+    }
+  }
+
+  const url = buildCatalogModDetailUrl(targetBase);
+  if (!url || options?.signal?.aborted) return null;
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  options?.signal?.addEventListener("abort", abort, { once: true });
+  const timeoutId = globalThis.setTimeout(abort, PKG_INDEX_FETCH_TIMEOUT_MS);
+  try {
+    const detail = parseCatalogModDetail(await fetchPackageJson(url, controller.signal));
+    if (!detail) return null;
+    const existing = cachedPackageIndexResult
+      ? findPackageDetail(cachedPackageIndexResult.detailsByIdentifier, targetBase)
+      : null;
+    const parsed = buildPackageDetail(existing ?? entryFromDetail(detail), detail);
+    const cacheEntry = { detail: parsed, fetchedAt: Date.now() };
+    cachedDirectPackageDetails.set(cacheKey, cacheEntry);
+    cachedDirectPackageDetails.set(parsed.identifier.toLowerCase(), cacheEntry);
+    if (cachedPackageIndexResult) {
+      cachedPackageIndexResult.detailsByIdentifier[parsed.identifier] = parsed;
+    }
+    return parsed;
+  } catch (error) {
+    // Refetching a stale detail that fails keeps serving the stale one.
+    if (options?.forceRefresh || options?.signal?.aborted) throw error;
+    const stale =
+      cachedDirectPackageDetails.get(cacheKey)?.detail ??
+      (cachedPackageIndexResult
+        ? findPackageDetail(cachedPackageIndexResult.detailsByIdentifier, targetBase)
+        : null);
+    if (stale?.detail) return stale;
+    throw error;
   } finally {
     globalThis.clearTimeout(timeoutId);
     options?.signal?.removeEventListener("abort", abort);

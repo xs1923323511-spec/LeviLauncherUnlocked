@@ -1,6 +1,7 @@
 import { useOverlayState } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { System } from "@wailsio/runtime";
 
 import {
   CacheClean,
@@ -38,7 +39,7 @@ import {
 import { normalizeLanguage } from "@/utils/i18nUtils";
 import { useThemeManager, ThemeMode } from "@/utils/useThemeManager";
 import { ROUTES } from "@/constants/routes";
-import { useLipTaskConsole } from "@/utils/LipTaskConsoleContext";
+import { usePackageTaskConsole } from "@/utils/PackageTaskConsoleContext";
 import { useCurrentBackground } from "@/utils/BackgroundContext";
 import { clampNumber } from "@/utils/backgroundAppearance";
 
@@ -47,7 +48,7 @@ export type { ThemeMode };
 export const useSettings = (i18n: { language: string }) => {
   const currentBackground = useCurrentBackground();
   const navigate = useNavigate();
-  const { runWithLipTask } = useLipTaskConsole();
+  const { runWithPackageTask } = usePackageTaskConsole();
   const location = useLocation();
 
   // App version / update
@@ -94,6 +95,7 @@ export const useSettings = (i18n: { language: string }) => {
   const [selectedTab, setSelectedTab] = useState<string>(() => {
     try {
       const saved = localStorage.getItem("app.settingsTab") || "";
+      if (saved === "wine" && System.IsMac()) return saved;
       if (["general", "personalization", "components", "others", "privacy", "updates", "about"].includes(saved)) return saved;
     } catch {}
     return "general";
@@ -273,8 +275,8 @@ export const useSettings = (i18n: { language: string }) => {
   const [backgroundImageCount, setBackgroundImageCount] = useState<number>(0);
   const previewBgData = currentBackground?.bgData || "";
 
-  // Lip
-  const [cleaningLipCache, setCleaningLipCache] = useState<boolean>(false);
+  // The package manager
+  const [cleaningPackageCache, setCleaningPackageCache] = useState<boolean>(false);
 
   // Process management
   const [processModalOpen, setProcessModalOpen] = useState(false);
@@ -413,12 +415,12 @@ export const useSettings = (i18n: { language: string }) => {
     }
   };
 
-  const cleanLipCache = async (): Promise<string> => {
-    setCleaningLipCache(true);
+  const cleanPackageCache = async (): Promise<string> => {
+    setCleaningPackageCache(true);
     try {
-      // CacheClean is a lip task with an empty target; its cache_clean bar
+      // CacheClean is a package task with an empty target; its cache_clean bar
       // counts the cache entries deleted.
-      return await runWithLipTask(
+      return await runWithPackageTask(
         {
           action: "generic",
           target: "",
@@ -429,9 +431,9 @@ export const useSettings = (i18n: { language: string }) => {
         async () => String((await CacheClean()) || ""),
       );
     } catch (e: any) {
-      return String(e?.data || e?.message || e || "ERR_LIP_CACHE_CLEAN_FAILED");
+      return String(e?.data || e?.message || e || "ERR_PKG_CACHE_CLEAN_FAILED");
     } finally {
-      setCleaningLipCache(false);
+      setCleaningPackageCache(false);
     }
   };
 
@@ -721,9 +723,9 @@ export const useSettings = (i18n: { language: string }) => {
     loadingSunTimes,
     refreshSunTimes,
 
-    // Lip
-    cleaningLipCache,
-    cleanLipCache,
+    // The package manager
+    cleaningPackageCache,
+    cleanPackageCache,
 
     // Resource rules
 

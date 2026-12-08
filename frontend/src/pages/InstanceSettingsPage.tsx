@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { UWP_ISOLATION_MIN_VERSION } from "@/utils/packageType";
 import { ModalDescription, ModalPanel, ModalAction, ModalProgress, ModalNotice } from "@/components/ModalPrimitives";
 import {
@@ -20,8 +21,10 @@ import {
 
 import { cn } from "@/utils/cn";
 
-import { Dialogs } from "@wailsio/runtime";
+import { Dialogs, System } from "@wailsio/runtime";
 import { UnifiedModal } from "@/components/UnifiedModal";
+import { ErrorDetail } from "@/components/ErrorDetail";
+import { splitErrorResult } from "@/utils/errorDetail";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { PageContainer } from "@/components/PageContainer";
 import { LAYOUT } from "@/constants/layout";
@@ -31,8 +34,10 @@ import { formatBytes } from "@/utils/formatting";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { FiAlertTriangle, FiCheckCircle } from "react-icons/fi";
+import { InstanceUpgradeSection } from "@/components/InstanceUpgradeSection";
 import {
   GetVersionLogoDataUrl,
+  GetVersionMeta,
   RemoveVersionLogo,
   SaveVersionLogoFromPath,
   UnregisterVersionByName,
@@ -41,11 +46,15 @@ import { PageHeader } from "@/components/PageHeader";
 import LeviLaminaIcon from "@/assets/images/LeviLamina.png";
 import { useInstanceSettings } from "@/hooks/useInstanceSettings";
 import {
-  LipTaskProgress,
-  useLipTaskProgress,
-} from "@/utils/LipTaskConsoleContext";
+  PackageTaskProgress,
+  usePackageTaskProgress,
+} from "@/utils/PackageTaskConsoleContext";
 import { OpenModsExplorer } from "bindings/github.com/liteldev/LeviLauncher/internal/app/modsservice";
+import { WineBridgeLoaderRow } from "@/components/WineBridgeLoaderRow";
 
+import { AdaptiveSelectPopover } from "@/components/AdaptivePopover";
+import { BalancedTabList } from "@/components/BalancedTabList";
+import { ModpackExportModal } from "@/components/ModpackExportModal";
 type RestoreConflictDiffField = {
   key: string;
   label: string;
@@ -206,7 +215,8 @@ const getScopeDisplayLabel = (
 export default function InstanceSettingsPage() {
   const { t } = useTranslation();
   const vs = useInstanceSettings();
-  const lipProgress = useLipTaskProgress();
+  const [modpackExportOpen, setModpackExportOpen] = useState(false);
+  const pkgProgress = usePackageTaskProgress();
   const currentLLVersionText =
     vs.currentLLVersion ||
     (t("versions.edit.loader.ll_not_installed") as unknown as string);
@@ -379,7 +389,7 @@ export default function InstanceSettingsPage() {
                 className={"mt-4"}
               >
                 <Tabs.ListContainer>
-                  <Tabs.List
+                  <BalancedTabList
                     aria-label={"Version Settings Tabs"}
                     className={COMPONENT_STYLES.tabs.tabList}
                   >
@@ -403,7 +413,7 @@ export default function InstanceSettingsPage() {
                       {t("versions.edit.tabs.manage")}
                       <Tabs.Indicator />
                     </Tabs.Tab>
-                  </Tabs.List>
+                  </BalancedTabList>
                 </Tabs.ListContainer>
               </Tabs>
             </Card.Content>
@@ -771,6 +781,17 @@ export default function InstanceSettingsPage() {
                       )}
                     </div>
                   </div>
+                  {System.IsMac() && (
+                    <>
+                      <Separator className="opacity-50" />
+                      <WineBridgeLoaderRow
+                        targetName={vs.targetName}
+                        isLLInstalled={vs.isLLInstalled}
+                        currentLLVersion={vs.currentLLVersion}
+                        busy={vs.installingLL || vs.uninstallingLL}
+                      />
+                    </>
+                  )}
                 </div>
               )}
               {vs.selectedTab === "features" && (
@@ -805,6 +826,59 @@ export default function InstanceSettingsPage() {
               )}
               {vs.selectedTab === "manage" && (
                 <div className="flex flex-col gap-6">
+                  {vs.isUWP && (
+                    <>
+                      <InstanceUpgradeSection
+                        targetName={vs.targetName}
+                        versionType={vs.versionType}
+                        gameVersion={vs.gameVersion}
+                        isDisabled={vs.loading}
+                        onUpgraded={async (newVersion) => {
+                          vs.setGameVersion(newVersion);
+                          try {
+                            const meta: any = await GetVersionMeta(vs.targetName);
+                            if (meta) {
+                              vs.setGameVersion(String(meta.gameVersion || newVersion));
+                              vs.setIsRegistered(!!meta.registered);
+                            }
+                          } catch {}
+                        }}
+                      />
+
+                      <Separator className="bg-surface-tertiary/50" />
+                    </>
+                  )}
+
+                  {!vs.isUWP ? (
+                    <>
+                      <section className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                        <div className="flex flex-col gap-1 max-w-2xl">
+                          <p className="font-medium text-foreground dark:text-zinc-200">
+                            {t("modpack.export.section_title")}
+                          </p>
+                          <p className="text-sm text-foreground dark:text-zinc-300 leading-7">
+                            {t("modpack.export.section_body")}
+                          </p>
+                        </div>
+                        <Button
+                          isDisabled={!vs.targetName || vs.loading}
+                          onPress={() => setModpackExportOpen(true)}
+                          variant={"secondary"}
+                          className={cn("rounded-full", "font-medium", "shrink-0")}
+                        >
+                          {t("modpack.export.button")}
+                        </Button>
+                      </section>
+                      <ModpackExportModal
+                        isOpen={modpackExportOpen}
+                        instanceName={vs.targetName}
+                        onClose={() => setModpackExportOpen(false)}
+                      />
+
+                      <Separator className="bg-surface-tertiary/50" />
+                    </>
+                  ) : null}
+
                   <section className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1080,7 +1154,7 @@ export default function InstanceSettingsPage() {
                             <Select.Value />
                             <Select.Indicator />
                           </Select.Trigger>
-                          <Select.Popover>
+                          <AdaptiveSelectPopover>
                             <ListBox>
                               {scope.modes.map((mode) => (
                                 <ListBox.Item
@@ -1101,7 +1175,7 @@ export default function InstanceSettingsPage() {
                                 </ListBox.Item>
                               ))}
                             </ListBox>
-                          </Select.Popover>
+                          </AdaptiveSelectPopover>
                         </Select>
                       ) : null}
                       {isSelected && selectedMode?.warning ? (
@@ -1111,11 +1185,11 @@ export default function InstanceSettingsPage() {
                       ) : null}
                       {isSelected &&
                       scope.key === "mods" &&
-                      vs.backupLipPackageCount > 0 ? (
+                      vs.backupPackagePackageCount > 0 ? (
                         <div className="rounded-2xl border border-brand-200/70 dark:border-brand-500/30 bg-brand-50/80 dark:bg-brand-500/10 px-3 py-2 text-xs text-brand-700 dark:text-brand-300">
-                          {t("versions.edit.backup.lip_summary", {
-                            count: vs.backupLipPackageCount,
-                            summary: vs.backupLipPackageSummary || "-",
+                          {t("versions.edit.backup.pkg_summary", {
+                            count: vs.backupPackagePackageCount,
+                            summary: vs.backupPackagePackageSummary || "-",
                           })}
                         </div>
                       ) : null}
@@ -1272,13 +1346,13 @@ export default function InstanceSettingsPage() {
                           ) : null}
                         </div>
                         {scope.key === "mods" &&
-                        vs.restoreArchiveInfo?.modsLipPackages?.length ? (
+                        vs.restoreArchiveInfo?.modsPackages?.length ? (
                           <div className="rounded-xl border border-border/70 dark:border-white/10 bg-surface/55 dark:bg-surface/5 px-3 py-2.5">
                             <div className="flex flex-wrap items-center">
                               <span className="text-xs leading-6 text-foreground dark:text-zinc-300">
-                                {t("versions.edit.backup.restore.lip_summary", {
+                                {t("versions.edit.backup.restore.pkg_summary", {
                                   count:
-                                    vs.restoreArchiveInfo.modsLipPackages
+                                    vs.restoreArchiveInfo.modsPackages
                                       .length,
                                 })}
                               </span>
@@ -1564,7 +1638,7 @@ export default function InstanceSettingsPage() {
                                               <Select.Value />
                                               <Select.Indicator />
                                             </Select.Trigger>
-                                            <Select.Popover>
+                                            <AdaptiveSelectPopover>
                                               <ListBox>
                                                 <ListBox.Item
                                                   key="backup"
@@ -1599,7 +1673,7 @@ export default function InstanceSettingsPage() {
                                                   <ListBox.ItemIndicator />
                                                 </ListBox.Item>
                                               </ListBox>
-                                            </Select.Popover>
+                                            </AdaptiveSelectPopover>
                                           </Select>
                                         </div>
                                       </div>
@@ -1994,9 +2068,15 @@ export default function InstanceSettingsPage() {
         confirmText={t("common.ok")}
         showCancelButton={false}
       >
-        <div className="text-base font-medium text-rose-600 dark:text-rose-400 whitespace-pre-wrap break-words leading-7">
-          {t(vs.getErrorKey(vs.error))}
-        </div>
+        <InstanceErrorBody
+          error={vs.error}
+          getErrorKey={vs.getErrorKey}
+          instance={vs.targetName}
+          onLeave={() => {
+            vs.setError("");
+            vs.setErrorOpen(false);
+          }}
+        />
       </UnifiedModal>
 
       <DeleteConfirmModal
@@ -2090,7 +2170,7 @@ export default function InstanceSettingsPage() {
         onConfirm={vs.closeDemotedWarning}
       >
         <ModalDescription className="whitespace-pre-wrap">
-          {t("errors.ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY")}
+          {t("errors.ERR_PKG_DEMOTED_TO_DEPENDENCY")}
         </ModalDescription>
         {vs.demotedWarningNames.length > 0 ? (
           <ModalNotice tone="warning" className="whitespace-pre-wrap break-all font-mono">
@@ -2147,7 +2227,7 @@ export default function InstanceSettingsPage() {
               <Select.Value />
               <Select.Indicator />
             </Select.Trigger>
-            <Select.Popover className={COMPONENT_STYLES.select.popoverContent}>
+            <AdaptiveSelectPopover className={COMPONENT_STYLES.select.popoverContent}>
               <ListBox className={COMPONENT_STYLES.select.listbox}>
                 {vs.llSupportedVersions.map((version: string) => (
                   <ListBox.Item
@@ -2161,7 +2241,7 @@ export default function InstanceSettingsPage() {
                   </ListBox.Item>
                 ))}
               </ListBox>
-            </Select.Popover>
+            </AdaptiveSelectPopover>
           </Select>
         </div>
       </UnifiedModal>
@@ -2177,7 +2257,7 @@ export default function InstanceSettingsPage() {
           vs.closeLLInstallConfirm();
         }}
         type="primary"
-        title={t("lip.package.confirm_install_title")}
+        title={t("catalog.package.confirm_install_title")}
         confirmText={t("common.confirm")}
         cancelText={t("common.cancel")}
         showCancelButton
@@ -2194,7 +2274,7 @@ export default function InstanceSettingsPage() {
         }}
       >
         <ModalDescription className="whitespace-pre-wrap">
-          {t("lip.package.confirm_install_body", {
+          {t("catalog.package.confirm_install_body", {
             action: llInstallActionLabel,
             package: "LeviLamina",
             version: vs.resolvedLLTargetVersion || "-",
@@ -2202,15 +2282,15 @@ export default function InstanceSettingsPage() {
           })}
         </ModalDescription>
         {vs.installingLL ? (
-          lipProgress.status === "running" ? (
-            <LipTaskProgress className="pt-4" />
+          pkgProgress.status === "running" ? (
+            <PackageTaskProgress className="pt-4" />
           ) : (
             <div className="pt-4">
               <ProgressBar
                 size="sm"
                 isIndeterminate
                 color="accent"
-                aria-label={t("lip.task_console.waiting_start")}
+                aria-label={t("catalog.task_console.waiting_start")}
               >
                 <ProgressBar.Track>
                   <ProgressBar.Fill />
@@ -2252,3 +2332,32 @@ export default function InstanceSettingsPage() {
     </PageContainer>
   );
 }
+
+// InstanceErrorBody shows an instance operation's failure: the message for
+// its code, then how to fix it and the technical detail.
+const InstanceErrorBody: React.FC<{
+  error: string;
+  getErrorKey: (code: string) => string;
+  instance?: string;
+  onLeave: () => void;
+}> = ({ error, getErrorKey, instance, onLeave }) => {
+  const { t } = useTranslation();
+  const { code, detail } = splitErrorResult(error);
+  const key = getErrorKey(code || error);
+  const translated = key ? t(key, { defaultValue: "" }) : "";
+  const message = translated || (code ? t("installpage.error.unknown") : error);
+  return (
+    <>
+      <div className="text-base font-medium text-rose-600 dark:text-rose-400 whitespace-pre-wrap break-words leading-7">
+        {message}
+      </div>
+      <ErrorDetail
+        code={code}
+        detail={code ? detail : ""}
+        topic="launch"
+        instance={instance || undefined}
+        onLeave={onLeave}
+      />
+    </>
+  );
+};

@@ -1,11 +1,10 @@
-import { ModalDescription, ModalPanel, ModalAction, ModalProgress, ModalNotice, ModalDetails } from "@/components/ModalPrimitives";
+import { ModalDescription, ModalAction, ModalNotice, ModalDetails } from "@/components/ModalPrimitives";
 import {
   Button,
   Card,
   Checkbox,
   Chip,
   Dropdown,
-  FieldError,
   Input,
   InputGroup,
   Label, Spinner,
@@ -19,9 +18,10 @@ import React, { useMemo, useRef } from "react";
 
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { ImportResultModal } from "@/components/ImportResultModal";
+import { ModConfigModal } from "@/components/ModConfigModal";
+import { useModConfigFiles } from "@/hooks/useModConfigFiles";
 import { UnifiedModal } from "@/components/UnifiedModal";
 import { useTranslation } from "react-i18next";
-import { Dialogs } from "@wailsio/runtime";
 import {
   FaPuzzlePiece,
   FaTrash,
@@ -31,6 +31,7 @@ import {
   FaBan,
   FaCheck,
   FaPen,
+  FaSliders,
 } from "react-icons/fa6";
 import {
   FaSync,
@@ -38,23 +39,36 @@ import {
   FaTimes,
   FaFolderOpen,
   FaInfoCircle,
-  FaBoxOpen,
 } from "react-icons/fa";
 import { LuDownload } from "react-icons/lu";
-import { FiUploadCloud, FiAlertTriangle } from "react-icons/fi";
+import { FiAlertTriangle } from "react-icons/fi";
 import { FileDropOverlay } from "@/components/FileDropOverlay";
 import { useFileDrag } from "@/hooks/useFileDrag";
 import { useModsPage } from "@/hooks/useModsPage";
-import type { LipGroupItem, ModListItem } from "@/utils/modIntelligenceResolver";
+import { ImportResourceButton } from "@/components/ImportResourceButton";
+import { ResourceImportModals } from "@/components/ResourceImportModals";
+import type { PackageGroupItem, ModListItem } from "@/utils/modIntelligenceResolver";
 import { PageHeader } from "@/components/PageHeader";
+import {
+  ResourceItemCard,
+  useOpenResource,
+} from "@/components/resource/ResourceItemCard";
+import { resourceFromPackage } from "@/utils/resourceItem";
+import {
+  useFreshResourcePackages,
+  useModResource,
+} from "@/utils/resourcePackages";
+import type { ModInfo } from "bindings/github.com/liteldev/LeviLauncher/internal/types/models";
 import { PageContainer } from "@/components/PageContainer";
 import { LAYOUT } from "@/constants/layout";
 import { cn } from "@/utils/cn";
 import { COMPONENT_STYLES } from "@/constants/componentStyles";
 
-const resolveLipChildrenSummary = (
+import { AdaptiveDropdownPopover } from "@/components/AdaptivePopover";
+import { BalancedTabList } from "@/components/BalancedTabList";
+const resolvePackageChildrenSummary = (
   t: (key: string, opts?: Record<string, unknown>) => string,
-  item: LipGroupItem,
+  item: PackageGroupItem,
 ): string => {
   if (!item.childPreview) {
     return item.childLabels.join(", ");
@@ -62,7 +76,7 @@ const resolveLipChildrenSummary = (
   if (item.extraChildrenCount <= 0) {
     return item.childPreview;
   }
-  return t("mods.lip_children_summary", {
+  return t("mods.pkg_children_summary", {
     children: item.childPreview,
     count: item.extraChildrenCount,
   });
@@ -73,6 +87,13 @@ export const ModsPage: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isDragActive = useFileDrag(scrollRef as React.RefObject<HTMLElement>);
   const mp = useModsPage(t as any, scrollRef);
+  const [configOpen, setConfigOpen] = React.useState(false);
+  const activeModFolder = mp.activeMod ? mp.resolveModFolder(mp.activeMod) : "";
+  const configFiles = useModConfigFiles(
+    mp.currentVersionName || "",
+    activeModFolder,
+    mp.infoOpen,
+  );
 
   const visibleCount = mp.visibleItems.length;
   const allSelected = visibleCount > 0 && mp.selectedKeys.size === visibleCount;
@@ -84,59 +105,42 @@ export const ModsPage: React.FC = () => {
   const selectedCountLabel = useMemo(() => {
     return String(selectedCount);
   }, [selectedCount]);
-  const listGridColumns =
-    "grid-cols-[2rem_minmax(0,1fr)_auto] md:grid-cols-[2rem_minmax(0,1fr)_minmax(10rem,12rem)_minmax(7rem,auto)]";
+  const {
+    metaFor,
+    packageFor,
+    refresh: refreshPackages,
+  } = useFreshResourcePackages();
+  const openResource = useOpenResource();
+  const modResource = useModResource();
+  const openModResource = (mod: ModInfo, folder: string) =>
+    openResource(modResource(mod, folder));
+  // packageGroupResource is a package of mods as its market describes it.
+  const packageGroupResource = (group: PackageGroupItem) =>
+    resourceFromPackage(
+      packageFor(group.identifier) ?? {
+        identifier: group.identifier,
+        name: group.packageName,
+        version: group.installedVersion,
+        explicit: group.explicitInstalled,
+        folders: group.folders,
+        content: [],
+        logo: "",
+        description: "",
+        tags: [],
+      },
+      metaFor(group.identifier),
+    );
 
   return (
     <PageContainer
       ref={scrollRef}
       id="mods-drop-zone"
       {...({ "data-file-drop-target": true } as any)}
-      className="relative"
+      className={cn("relative", LAYOUT.LIST_PAGE.OPEN_PAGE)}
     >
-      <FileDropOverlay isDragActive={isDragActive} text={t("mods.drop_hint")} />
+      <FileDropOverlay isDragActive={isDragActive} text={t("import.drop_hint")} />
 
-      <UnifiedModal
-        size="wide"
-        isOpen={mp.importing && !mp.dllOpen}
-        title={t("mods.importing_title")}
-        type="primary"
-        icon={<FiUploadCloud className="w-6 h-6" />}
-        isDismissable={false}
-        showConfirmButton={false}
-      >
-        <ModalProgress
-          label={t("mods.importing_title")}
-          description={<> {t("mods.importing_body")} </>}
-          value={
-            mp.importProgress.total > 0
-              ? (mp.importProgress.done / mp.importProgress.total) * 100
-              : undefined
-          }
-          detail={
-            mp.importProgress.total > 0
-              ? t("mods.importing_count", {
-                  done: mp.importProgress.done,
-                  total: mp.importProgress.total,
-                })
-              : undefined
-          }
-          currentItem={mp.currentFile}
-        />
-      </UnifiedModal>
-
-      <ImportResultModal
-        isOpen={mp.errOpen}
-        onOpenChange={mp.errOnOpenChange}
-        results={{ success: mp.resultSuccess, failed: mp.resultFailed }}
-        onConfirm={() => {
-          mp.setErrorMsg("");
-          mp.setErrorFile("");
-          mp.setResultSuccess([]);
-          mp.setResultFailed([]);
-          mp.errOnClose();
-        }}
-      />
+      <ResourceImportModals importer={mp.importer} />
 
       <ImportResultModal
         isOpen={mp.delOpen}
@@ -153,125 +157,6 @@ export const ModsPage: React.FC = () => {
           mp.delOnClose();
         }}
       />
-
-      <UnifiedModal
-        size="wide"
-        isOpen={mp.dllOpen}
-        onOpenChange={mp.dllOnOpenChange}
-        title={t("mods.dll_modal_title")}
-        type="primary"
-        icon={<FaPuzzlePiece className="w-6 h-6" />}
-        onConfirm={() => {
-          const nm = mp.dllName.trim();
-          if (!nm) return;
-          const tp = (mp.dllType || "").trim() || "preload-native";
-          const ver = (mp.dllVersion || "").trim() || "0.0.0";
-          mp.dllConfirmRef.current = {
-            name: nm,
-            type: tp,
-            version: ver,
-          };
-          try {
-            mp.dllResolveRef.current && mp.dllResolveRef.current(true);
-          } finally {
-            mp.dllOnClose();
-          }
-        }}
-        onCancel={() => {
-          try {
-            mp.dllConfirmRef.current = null;
-            mp.dllResolveRef.current && mp.dllResolveRef.current(false);
-          } finally {
-            mp.dllOnClose();
-          }
-        }}
-        showCancelButton
-        confirmText={t("common.confirm")}
-        cancelText={t("common.cancel")}
-        confirmButtonProps={{ isDisabled: !mp.dllName.trim() }}
-      >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField
-            isRequired
-            isInvalid={!mp.dllName.trim()}
-            className={cn("group sm:col-span-2", COMPONENT_STYLES.input.mainWrapper)}
-            value={mp.dllName}
-            onChange={mp.setDllName}
-          >
-            <Label className={COMPONENT_STYLES.input.label}>
-              {t("mods.dll_name") as string}
-            </Label>
-            <Input
-              autoFocus
-              className={cn(
-                COMPONENT_STYLES.input.inputWrapper,
-                COMPONENT_STYLES.input.input,
-                "min-h-8 text-sm",
-              )}
-            />
-            <FieldError>{t("audit.mods.name_required")}</FieldError>
-          </TextField>
-          <TextField
-            className={cn("group", COMPONENT_STYLES.input.mainWrapper)}
-            value={mp.dllType}
-            onChange={mp.setDllType}
-          >
-            <Label className={COMPONENT_STYLES.input.label}>
-              {t("mods.dll_type") as string}
-            </Label>
-            <Input
-              className={cn(
-                COMPONENT_STYLES.input.inputWrapper,
-                COMPONENT_STYLES.input.input,
-                "min-h-8 text-sm",
-              )}
-            />
-          </TextField>
-          <TextField
-            className={cn("group", COMPONENT_STYLES.input.mainWrapper)}
-            value={mp.dllVersion}
-            onChange={mp.setDllVersion}
-          >
-            <Label className={COMPONENT_STYLES.input.label}>
-              {t("mods.dll_version") as string}
-            </Label>
-            <Input
-              className={cn(
-                COMPONENT_STYLES.input.inputWrapper,
-                COMPONENT_STYLES.input.input,
-                "min-h-8 text-sm",
-              )}
-            />
-          </TextField>
-        </div>
-      </UnifiedModal>
-
-      <UnifiedModal
-        isOpen={mp.dupOpen}
-        onOpenChange={mp.dupOnOpenChange}
-        title={t("mods.overwrite_modal_title")}
-        type="warning"
-        onConfirm={() => {
-          try {
-            mp.dupResolveRef.current && mp.dupResolveRef.current(true);
-          } finally {
-            mp.dupOnClose();
-          }
-        }}
-        onCancel={() => {
-          try {
-            mp.dupResolveRef.current && mp.dupResolveRef.current(false);
-          } finally {
-            mp.dupOnClose();
-          }
-        }}
-        showCancelButton
-        confirmText={t("common.confirm")}
-        cancelText={t("common.cancel")}
-      >
-        <ModalDescription>{t("mods.overwrite_modal_body")}</ModalDescription>
-        {mp.dupNameRef.current ? <ModalPanel className="font-mono">{mp.dupNameRef.current}</ModalPanel> : null}
-      </UnifiedModal>
 
       <Card className={cn("shrink-0", LAYOUT.GLASS_CARD.BASE)}>
         <Card.Content className="p-6 flex flex-col gap-6">
@@ -295,40 +180,10 @@ export const ModsPage: React.FC = () => {
             }
             endContent={
               <>
-                <Button
-                  onPress={async () => {
-                    try {
-                      const result = await Dialogs.OpenFile({
-                        Filters: [
-                          {
-                            DisplayName: t("mods.file_filter_mcmod"),
-                            Pattern: "*.mcmod",
-                          },
-                          {
-                            DisplayName: t("mods.file_filter_all"),
-                            Pattern: "*.*",
-                          },
-                        ],
-                        AllowsMultipleSelection: true,
-                        Title: t("mods.import_button"),
-                      });
-                      if (result && result.length > 0) {
-                        void mp.doImportFromPaths(result);
-                      }
-                    } catch (e) {
-                      console.error(e);
-                    }
-                  }}
+                <ImportResourceButton
+                  onImport={(paths) => mp.importer.importFromPaths(paths)}
                   isDisabled={mp.importing}
-                  variant={"primary"}
-                  className={cn(
-                    "shadow-md",
-                    "bg-brand-500 hover:bg-brand-500 brand-primary-foreground shadow-lg shadow-brand-900/20",
-                  )}
-                >
-                  {<FiUploadCloud />}
-                  {t("mods.import_button")}
-                </Button>
+                />
                 <Button
                   onPress={mp.openFolder}
                   variant={"secondary"}
@@ -405,7 +260,7 @@ export const ModsPage: React.FC = () => {
           variant="primary"
         >
           <Tabs.ListContainer>
-            <Tabs.List
+            <BalancedTabList
               aria-label={"Mods Tabs"}
               className={COMPONENT_STYLES.tabs.tabList}
             >
@@ -426,28 +281,28 @@ export const ModsPage: React.FC = () => {
                 <Tabs.Indicator className={COMPONENT_STYLES.tabs.cursor} />
               </Tabs.Tab>
               <Tabs.Tab
-                key="lip"
-                id={"lip"}
+                key="packages"
+                id={"packages"}
                 className={COMPONENT_STYLES.tabs.tabContent}
               >
-                {t("mods.tab_lip") as string}
+                {t("mods.tab_packages") as string}
                 <Tabs.Indicator className={COMPONENT_STYLES.tabs.cursor} />
               </Tabs.Tab>
-            </Tabs.List>
+            </BalancedTabList>
           </Tabs.ListContainer>
         </Tabs>
 
-        {(mp.lipInfoPending || mp.lipInfoWarning) && (
+        {(mp.pkgInfoPending || mp.pkgInfoWarning) && (
           <div
             className={cn(
               "rounded-2xl border px-4 py-3 flex items-start gap-3 launcher-material-blur",
-              mp.lipInfoWarning
+              mp.pkgInfoWarning
                 ? "border-amber-200/60 bg-amber-50/70 dark:border-amber-900/30 dark:bg-amber-900/10"
                 : "border-brand-200/60 bg-brand-50/70 dark:border-brand-900/30 dark:bg-brand-900/10",
             )}
           >
             <div className="pt-0.5 shrink-0">
-              {mp.lipInfoWarning ? (
+              {mp.pkgInfoWarning ? (
                 <FiAlertTriangle className="text-amber-600 dark:text-amber-400" />
               ) : (
                 <Spinner size="sm" color={"accent"} />
@@ -457,18 +312,18 @@ export const ModsPage: React.FC = () => {
               <p
                 className={cn(
                   "text-sm font-medium",
-                  mp.lipInfoWarning
+                  mp.pkgInfoWarning
                     ? "text-amber-700 dark:text-amber-300"
                     : "text-brand-700 dark:text-brand-300",
                 )}
               >
-                {mp.lipInfoWarning
-                  ? t("mods.lip_sync_error")
-                  : t("mods.lip_sync_loading")}
+                {mp.pkgInfoWarning
+                  ? t("mods.pkg_sync_error")
+                  : t("mods.pkg_sync_loading")}
               </p>
-              {mp.lipInfoWarning && (
+              {mp.pkgInfoWarning && (
                 <p className="mt-1 text-xs text-amber-700/80 dark:text-amber-300/80 font-mono break-all">
-                  {mp.lipInfoWarning}
+                  {mp.pkgInfoWarning}
                 </p>
               )}
             </div>
@@ -476,7 +331,7 @@ export const ModsPage: React.FC = () => {
         )}
       </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className={LAYOUT.LIST_PAGE.BODY}>
         <div className="px-4 py-2 text-sm text-muted dark:text-zinc-400 font-semibold">
           {selectedCount > 0 ? (
             <div className="flex items-center gap-3 animate-in fade-in slide-in-from-left-2 duration-200">
@@ -543,7 +398,7 @@ export const ModsPage: React.FC = () => {
               </Button>
             </div>
           ) : (
-            <div className={cn("grid items-center gap-x-3", listGridColumns)}>
+            <div className="flex items-center gap-3">
               <div className="flex justify-center">
                 <Checkbox
                   aria-label={t("common.select_all")}
@@ -573,11 +428,13 @@ export const ModsPage: React.FC = () => {
                     <FaChevronDown className="text-xs" />
                   ))}
               </button>
-              <div className="hidden md:block">{t("common.version")}</div>
-              <div className="col-start-3 md:col-start-4 justify-self-end">
+              <div className="ml-auto">
                 <button
                   className="flex items-center gap-1.5 text-xs hover:text-foreground dark:hover:text-zinc-300 transition-colors"
-                  onClick={() => mp.refreshAll()}
+                  onClick={() => {
+                    void refreshPackages({ markets: true });
+                    mp.refreshAll();
+                  }}
                   disabled={mp.loading}
                 >
                   <FaSync className={mp.loading ? "animate-spin" : ""} />
@@ -588,7 +445,7 @@ export const ModsPage: React.FC = () => {
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2 custom-scrollbar flex flex-col gap-2">
+        <div className={cn(LAYOUT.LIST_PAGE.SCROLL, "p-2 gap-2")}>
           {!mp.currentVersionName ? (
             <div className="flex flex-col items-center justify-center h-full text-muted gap-2">
               <FiAlertTriangle className="w-8 h-8 opacity-50" />
@@ -628,24 +485,16 @@ export const ModsPage: React.FC = () => {
                 const modItem = item as ModListItem;
                 const mod = modItem.mod;
                 const folder = modItem.folder;
-                const lipState = modItem.lipState;
+                const pkgState = modItem.pkgState;
 
                 return (
-                  <div
+                  <ResourceItemCard
                     key={item.key || `${mod.name}-${mod.version}-${idx}`}
-                    className={cn(
-                      "grid rounded-2xl border transition-all p-3 bg-surface/60 dark:bg-surface-secondary/40 hover:bg-surface/80 dark:hover:bg-surface-secondary/80",
-                      listGridColumns,
-                      "grid-rows-[auto_auto] md:grid-rows-1 gap-x-3 gap-y-2",
-                      mp.selectedKeys.has(item.key)
-                        ? "border-brand-500/50 dark:border-brand-500/30 bg-brand-50/50 dark:bg-brand-900/10"
-                        : "border-white/40 dark:border-white/5",
-                    )}
-                  >
-                    <div
-                      className="row-span-2 md:row-span-1 flex justify-center pt-1 md:pt-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    testId="mod-card"
+                    item={modResource(mod, folder)}
+                    onOpen={() => openModResource(mod, folder)}
+                    selected={mp.selectedKeys.has(item.key)}
+                    leading={
                       <Checkbox
                         aria-label={`${t("common.select_mode")}: ${item.key}`}
                         isSelected={mp.selectedKeys.has(item.key)}
@@ -659,36 +508,20 @@ export const ModsPage: React.FC = () => {
                           <span></span>
                         </Checkbox.Content>
                       </Checkbox>
-                    </div>
-
-                    <div className="col-start-2 row-span-2 md:row-span-1 min-w-0 flex items-start gap-3">
-                      <div className="w-11 h-11 rounded-xl bg-surface-secondary dark:bg-surface flex items-center justify-center text-muted dark:text-zinc-400 shrink-0">
-                        <FaPuzzlePiece className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0 flex flex-col justify-center">
-                        <div className="font-bold text-foreground dark:text-zinc-100 truncate text-base">
-                          {mod.name}
-                        </div>
-                        <div className="text-xs text-muted dark:text-zinc-400 truncate">
-                          by {mod.author || "Unknown"}
-                        </div>
-                        <div className="text-xs text-muted dark:text-zinc-400 truncate font-mono opacity-80 mt-0.5">
-                          {mod.entry || mod.type}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="col-start-3 row-start-2 md:col-start-3 md:row-start-1 min-w-0 flex flex-col justify-center items-start">
-                      <div className="text-foreground dark:text-zinc-300 truncate text-sm">
-                        {mod.version || "-"}
-                      </div>
-                      {lipState.sourceType === "unique" ? (
-                        <div className="mt-1">
-                          {lipState.canUpdate ? (
+                    }
+                    badges={
+                      <>
+                        {mod.version ? (
+                          <Chip size="sm" variant="soft">
+                            <Chip.Label>{mod.version.replace(/^v/i, "")}</Chip.Label>
+                          </Chip>
+                        ) : null}
+                        {pkgState.sourceType === "unique" ? (
+                          pkgState.canUpdate ? (
                             <Chip size="sm" variant="soft" color={"success"}>
                               <Chip.Label>
                                 {t("mods.update_available", {
-                                  version: lipState.targetVersion,
+                                  version: pkgState.targetVersion,
                                 })}
                               </Chip.Label>
                             </Chip>
@@ -696,21 +529,193 @@ export const ModsPage: React.FC = () => {
                             <Chip size="sm" variant="soft">
                               <Chip.Label>{t("mods.update_latest")}</Chip.Label>
                             </Chip>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
+                          )
+                        ) : null}
+                      </>
+                    }
+                    actions={
+                      <div className="flex items-center gap-2">
+                        {pkgState.sourceType === "unique" &&
+                        pkgState.canUpdate ? (
+                          <Button
+                            isIconOnly
+                            size="sm"
+                            onPress={() => void mp.handleUpdateMod(mod)}
+                            aria-label={t("mods.action_update") as string}
+                            variant={"ghost"}
+                            className={"text-brand-600 dark:text-brand-400"}
+                          >
+                            <LuDownload />
+                          </Button>
+                        ) : null}
+                        <Switch
+                          size="sm"
+                          isSelected={!!mp.enabledByFolder.get(folder)}
+                          aria-label={t("mods.toggle_label") as string}
+                          onChange={(value: boolean) => {
+                            mp.toggleModEnabled(folder, value);
+                          }}
+                          className={"group"}
+                        >
+                          <Switch.Content>
+                            <Switch.Control
+                              className={"group-data-[selected]:bg-brand-500"}
+                            >
+                              <Switch.Thumb></Switch.Thumb>
+                            </Switch.Control>
+                            <span></span>
+                          </Switch.Content>
+                        </Switch>
 
-                    <div
-                      className="col-start-3 row-start-1 md:col-start-4 md:row-start-1 flex items-center justify-end gap-2 pr-1"
-                      onClick={(e) => e.stopPropagation()}
+                        <Dropdown>
+                          <Tooltip>
+                            <Button
+                              isIconOnly
+                              size="sm"
+                              variant={"ghost"}
+                              className={"text-muted"}
+                              aria-label={t("audit.mods.more_actions", {
+                                name: mod.name,
+                              })}
+                            >
+                              <FaEllipsisVertical />
+                            </Button>
+                            <Tooltip.Content>
+                              {t("audit.mods.more_actions", { name: mod.name })}
+                            </Tooltip.Content>
+                          </Tooltip>
+                          <AdaptiveDropdownPopover
+                            className={COMPONENT_STYLES.dropdown.content}
+                          >
+                            <Dropdown.Menu aria-label="mod actions">
+                              <Dropdown.Item
+                                key="uninstall"
+                                id={"uninstall"}
+                                textValue={t("mods.action_uninstall")}
+                                onAction={() => mp.openDeleteForMod(mod)}
+                                variant="danger"
+                              >
+                                {<FaTrash />}
+                                <Label>{t("mods.action_uninstall")}</Label>
+                                <Dropdown.ItemIndicator />
+                              </Dropdown.Item>
+                              <Dropdown.Item
+                                key="update"
+                                isDisabled={
+                                  pkgState.sourceType !== "unique" ||
+                                  !pkgState.canUpdate
+                                }
+                                id={"update"}
+                                textValue={t("mods.action_update")}
+                                onAction={() => void mp.handleUpdateMod(mod)}
+                              >
+                                {<FaSync />}
+                                <Label>{t("mods.action_update")}</Label>
+                                <Dropdown.ItemIndicator />
+                              </Dropdown.Item>
+                              <Dropdown.Item
+                                key="edit"
+                                id={"edit"}
+                                textValue={t("common.edit")}
+                                onAction={() => mp.openEditForMod(mod)}
+                              >
+                                {<FaPen />}
+                                <Label>{t("common.edit")}</Label>
+                                <Dropdown.ItemIndicator />
+                              </Dropdown.Item>
+                              <Dropdown.Item
+                                key="folder"
+                                id={"folder"}
+                                textValue={t("common.open_folder")}
+                                onAction={() => mp.openModFolder(mod)}
+                              >
+                                {<FaFolderOpen />}
+                                <Label>{t("common.open_folder")}</Label>
+                                <Dropdown.ItemIndicator />
+                              </Dropdown.Item>
+                              <Dropdown.Item
+                                key="details"
+                                id={"details"}
+                                textValue={t("common.details")}
+                                onAction={() => mp.openDetails(mod)}
+                              >
+                                {<FaInfoCircle />}
+                                <Label>{t("common.details")}</Label>
+                                <Dropdown.ItemIndicator />
+                              </Dropdown.Item>
+                            </Dropdown.Menu>
+                          </AdaptiveDropdownPopover>
+                        </Dropdown>
+                      </div>
+                    }
+                  />
+                );
+              }
+
+              const pkgItem = item as PackageGroupItem;
+              const pkgState = pkgItem.pkgState;
+              const childrenSummary = resolvePackageChildrenSummary(
+                t as any,
+                pkgItem,
+              );
+
+              return (
+                <ResourceItemCard
+                  key={item.key || `${pkgItem.identifier}-${idx}`}
+                  testId="mod-package-card"
+                  item={packageGroupResource(pkgItem)}
+                  onOpen={() => openResource(packageGroupResource(pkgItem))}
+                  selected={mp.selectedKeys.has(item.key)}
+                  leading={
+                    <Checkbox
+                      aria-label={`${t("common.select_mode")}: ${item.key}`}
+                      isSelected={mp.selectedKeys.has(item.key)}
+                      onChange={() => mp.onSelectionChange(item.key)}
+                      className={"group"}
                     >
-                      {lipState.sourceType === "unique" &&
-                      lipState.canUpdate ? (
+                      <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
+                        <span></span>
+                      </Checkbox.Content>
+                    </Checkbox>
+                  }
+                  badges={
+                    <>
+                      {pkgItem.installedVersion ? (
+                        <Chip size="sm" variant="soft">
+                          <Chip.Label>{pkgItem.installedVersion.replace(/^v/i, "")}</Chip.Label>
+                        </Chip>
+                      ) : null}
+                      {pkgState.canUpdate ? (
+                        <Chip size="sm" variant="soft" color={"success"}>
+                          <Chip.Label>
+                            {t("mods.update_available", {
+                              version: pkgState.targetVersion,
+                            })}
+                          </Chip.Label>
+                        </Chip>
+                      ) : (
+                        <Chip size="sm" variant="soft">
+                          <Chip.Label>{t("mods.update_latest")}</Chip.Label>
+                        </Chip>
+                      )}
+                    </>
+                  }
+                  footer={
+                    <div className="text-xs text-muted dark:text-zinc-400 truncate">
+                      <span className="font-mono">{pkgItem.displayIdentifier}</span>
+                      {childrenSummary ? <span> · {childrenSummary}</span> : null}
+                    </div>
+                  }
+                  actions={
+                    <div className="flex items-center gap-2">
+                      {pkgState.canUpdate ? (
                         <Button
                           isIconOnly
                           size="sm"
-                          onPress={() => void mp.handleUpdateMod(mod)}
+                          onPress={() => void mp.handleUpdatePackageGroup(pkgItem)}
                           aria-label={t("mods.action_update") as string}
                           variant={"ghost"}
                           className={"text-brand-600 dark:text-brand-400"}
@@ -720,10 +725,10 @@ export const ModsPage: React.FC = () => {
                       ) : null}
                       <Switch
                         size="sm"
-                        isSelected={!!mp.enabledByFolder.get(folder)}
+                        isSelected={pkgItem.allEnabled}
                         aria-label={t("mods.toggle_label") as string}
                         onChange={(value: boolean) => {
-                          mp.toggleModEnabled(folder, value);
+                          void mp.togglePackageGroupEnabled(pkgItem, value);
                         }}
                         className={"group"}
                       >
@@ -745,275 +750,81 @@ export const ModsPage: React.FC = () => {
                             variant={"ghost"}
                             className={"text-muted"}
                             aria-label={t("audit.mods.more_actions", {
-                              name: mod.name,
+                              name: pkgItem.packageName,
                             })}
                           >
                             <FaEllipsisVertical />
                           </Button>
                           <Tooltip.Content>
-                            {t("audit.mods.more_actions", { name: mod.name })}
+                            {t("audit.mods.more_actions", {
+                              name: pkgItem.packageName,
+                            })}
                           </Tooltip.Content>
                         </Tooltip>
-                        <Dropdown.Popover
+                        <AdaptiveDropdownPopover
                           className={COMPONENT_STYLES.dropdown.content}
                         >
-                          <Dropdown.Menu aria-label="mod actions">
+                          <Dropdown.Menu aria-label="package actions">
                             <Dropdown.Item
                               key="uninstall"
                               id={"uninstall"}
                               textValue={t("mods.action_uninstall")}
-                              onAction={() => mp.openDeleteForMod(mod)}
+                              onAction={() =>
+                                void mp.openDeleteForPackageGroup(pkgItem)
+                              }
                               variant="danger"
                             >
                               {<FaTrash />}
                               <Label>{t("mods.action_uninstall")}</Label>
                               <Dropdown.ItemIndicator />
                             </Dropdown.Item>
+                            {mp.isPackageGroupPromotable(pkgItem) ? (
+                              <Dropdown.Item
+                                key="promote"
+                                id={"promote"}
+                                textValue={t("mods.action_promote_install")}
+                                onAction={() =>
+                                  void mp.handlePromotePackageGroup(pkgItem)
+                                }
+                              >
+                                {<LuDownload />}
+                                <Label>{t("mods.action_promote_install")}</Label>
+                                <Dropdown.ItemIndicator />
+                              </Dropdown.Item>
+                            ) : null}
                             <Dropdown.Item
                               key="update"
-                              isDisabled={
-                                lipState.sourceType !== "unique" ||
-                                !lipState.canUpdate
-                              }
+                              isDisabled={!pkgState.canUpdate}
                               id={"update"}
                               textValue={t("mods.action_update")}
-                              onAction={() => void mp.handleUpdateMod(mod)}
+                              onAction={() =>
+                                void mp.handleUpdatePackageGroup(pkgItem)
+                              }
                             >
                               {<FaSync />}
                               <Label>{t("mods.action_update")}</Label>
                               <Dropdown.ItemIndicator />
                             </Dropdown.Item>
                             <Dropdown.Item
-                              key="edit"
-                              id={"edit"}
-                              textValue={t("common.edit")}
-                              onAction={() => mp.openEditForMod(mod)}
-                            >
-                              {<FaPen />}
-                              <Label>{t("common.edit")}</Label>
-                              <Dropdown.ItemIndicator />
-                            </Dropdown.Item>
-                            <Dropdown.Item
-                              key="folder"
-                              id={"folder"}
-                              textValue={t("common.open_folder")}
-                              onAction={() => mp.openModFolder(mod)}
-                            >
-                              {<FaFolderOpen />}
-                              <Label>{t("common.open_folder")}</Label>
-                              <Dropdown.ItemIndicator />
-                            </Dropdown.Item>
-                            <Dropdown.Item
-                              key="details"
-                              id={"details"}
-                              textValue={t("common.details")}
-                              onAction={() => mp.openDetails(mod)}
+                              key="openPackage"
+                              id={"openPackage"}
+                              textValue={t("mods.pkg_open_package")}
+                              onAction={() =>
+                                mp.openPackageDetails(
+                                  pkgItem.displayIdentifier || pkgItem.identifier,
+                                )
+                              }
                             >
                               {<FaInfoCircle />}
-                              <Label>{t("common.details")}</Label>
+                              <Label>{t("mods.pkg_open_package")}</Label>
                               <Dropdown.ItemIndicator />
                             </Dropdown.Item>
                           </Dropdown.Menu>
-                        </Dropdown.Popover>
+                        </AdaptiveDropdownPopover>
                       </Dropdown>
                     </div>
-                  </div>
-                );
-              }
-
-              const lipItem = item as LipGroupItem;
-              const lipState = lipItem.lipState;
-              const childrenSummary = resolveLipChildrenSummary(
-                t as any,
-                lipItem,
-              );
-
-              return (
-                <div
-                  key={item.key || `${lipItem.identifier}-${idx}`}
-                  className={cn(
-                    "grid rounded-2xl border transition-all p-3 bg-surface/60 dark:bg-surface-secondary/40 hover:bg-surface/80 dark:hover:bg-surface-secondary/80",
-                    listGridColumns,
-                    "grid-rows-[auto_auto] md:grid-rows-1 gap-x-3 gap-y-2",
-                    mp.selectedKeys.has(item.key)
-                      ? "border-brand-500/50 dark:border-brand-500/30 bg-brand-50/50 dark:bg-brand-900/10"
-                      : "border-white/40 dark:border-white/5",
-                  )}
-                >
-                  <div
-                    className="row-span-2 md:row-span-1 flex justify-center pt-1 md:pt-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Checkbox
-                      aria-label={`${t("common.select_mode")}: ${item.key}`}
-                      isSelected={mp.selectedKeys.has(item.key)}
-                      onChange={() => mp.onSelectionChange(item.key)}
-                      className={"group"}
-                    >
-                      <Checkbox.Content>
-                        <Checkbox.Control>
-                          <Checkbox.Indicator />
-                        </Checkbox.Control>
-                        <span></span>
-                      </Checkbox.Content>
-                    </Checkbox>
-                  </div>
-
-                  <div className="col-start-2 row-span-2 md:row-span-1 min-w-0 flex items-start gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-surface-secondary dark:bg-surface flex items-center justify-center text-muted dark:text-zinc-400 shrink-0">
-                      <FaBoxOpen className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex flex-col justify-center">
-                      <div className="font-bold text-foreground dark:text-zinc-100 truncate text-base">
-                        {lipItem.packageName}
-                      </div>
-                      <div className="text-xs text-muted dark:text-zinc-400 truncate font-mono">
-                        {lipItem.displayIdentifier}
-                      </div>
-                      <div className="text-xs text-muted dark:text-zinc-400 truncate mt-0.5">
-                        {childrenSummary}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="col-start-3 row-start-2 md:col-start-3 md:row-start-1 min-w-0 flex flex-col justify-center items-start">
-                    <div className="text-foreground dark:text-zinc-300 truncate text-sm">
-                      {lipItem.installedVersion || "-"}
-                    </div>
-                    <div className="mt-1">
-                      {lipState.canUpdate ? (
-                        <Chip size="sm" variant="soft" color={"success"}>
-                          <Chip.Label>
-                            {t("mods.update_available", {
-                              version: lipState.targetVersion,
-                            })}
-                          </Chip.Label>
-                        </Chip>
-                      ) : (
-                        <Chip size="sm" variant="soft">
-                          <Chip.Label>{t("mods.update_latest")}</Chip.Label>
-                        </Chip>
-                      )}
-                    </div>
-                  </div>
-
-                  <div
-                    className="col-start-3 row-start-1 md:col-start-4 md:row-start-1 flex items-center justify-end gap-2 pr-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {lipState.canUpdate ? (
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        onPress={() => void mp.handleUpdateLipGroup(lipItem)}
-                        aria-label={t("mods.action_update") as string}
-                        variant={"ghost"}
-                        className={"text-brand-600 dark:text-brand-400"}
-                      >
-                        <LuDownload />
-                      </Button>
-                    ) : null}
-                    <Switch
-                      size="sm"
-                      isSelected={lipItem.allEnabled}
-                      aria-label={t("mods.toggle_label") as string}
-                      onChange={(value: boolean) => {
-                        void mp.toggleLipGroupEnabled(lipItem, value);
-                      }}
-                      className={"group"}
-                    >
-                      <Switch.Content>
-                        <Switch.Control
-                          className={"group-data-[selected]:bg-brand-500"}
-                        >
-                          <Switch.Thumb></Switch.Thumb>
-                        </Switch.Control>
-                        <span></span>
-                      </Switch.Content>
-                    </Switch>
-
-                    <Dropdown>
-                      <Tooltip>
-                        <Button
-                          isIconOnly
-                          size="sm"
-                          variant={"ghost"}
-                          className={"text-muted"}
-                          aria-label={t("audit.mods.more_actions", {
-                            name: lipItem.packageName,
-                          })}
-                        >
-                          <FaEllipsisVertical />
-                        </Button>
-                        <Tooltip.Content>
-                          {t("audit.mods.more_actions", {
-                            name: lipItem.packageName,
-                          })}
-                        </Tooltip.Content>
-                      </Tooltip>
-                      <Dropdown.Popover
-                        className={COMPONENT_STYLES.dropdown.content}
-                      >
-                        <Dropdown.Menu aria-label="lip actions">
-                          <Dropdown.Item
-                            key="uninstall"
-                            id={"uninstall"}
-                            textValue={t("mods.action_uninstall")}
-                            onAction={() =>
-                              void mp.openDeleteForLipGroup(lipItem)
-                            }
-                            variant="danger"
-                          >
-                            {<FaTrash />}
-                            <Label>{t("mods.action_uninstall")}</Label>
-                            <Dropdown.ItemIndicator />
-                          </Dropdown.Item>
-                          {mp.isLipGroupPromotable(lipItem) ? (
-                            <Dropdown.Item
-                              key="promote"
-                              id={"promote"}
-                              textValue={t("mods.action_promote_install")}
-                              onAction={() =>
-                                void mp.handlePromoteLipGroup(lipItem)
-                              }
-                            >
-                              {<LuDownload />}
-                              <Label>{t("mods.action_promote_install")}</Label>
-                              <Dropdown.ItemIndicator />
-                            </Dropdown.Item>
-                          ) : null}
-                          <Dropdown.Item
-                            key="update"
-                            isDisabled={!lipState.canUpdate}
-                            id={"update"}
-                            textValue={t("mods.action_update")}
-                            onAction={() =>
-                              void mp.handleUpdateLipGroup(lipItem)
-                            }
-                          >
-                            {<FaSync />}
-                            <Label>{t("mods.action_update")}</Label>
-                            <Dropdown.ItemIndicator />
-                          </Dropdown.Item>
-                          <Dropdown.Item
-                            key="openLip"
-                            id={"openLip"}
-                            textValue={t("mods.lip_open_package")}
-                            onAction={() =>
-                              mp.openLIPPackageDetails(
-                                lipItem.displayIdentifier || lipItem.identifier,
-                              )
-                            }
-                          >
-                            {<FaInfoCircle />}
-                            <Label>{t("mods.lip_open_package")}</Label>
-                            <Dropdown.ItemIndicator />
-                          </Dropdown.Item>
-                        </Dropdown.Menu>
-                      </Dropdown.Popover>
-                    </Dropdown>
-                  </div>
-                </div>
+                  }
+                />
               );
             })
           )}
@@ -1036,6 +847,15 @@ export const ModsPage: React.FC = () => {
             <ModalAction onPress={() => mp.infoOnClose()} variant="secondary">
               {t("common.cancel")}
             </ModalAction>
+            {configFiles.length > 0 ? (
+              <ModalAction
+                onPress={() => setConfigOpen(true)}
+                variant={"secondary"}
+              >
+                <FaSliders />
+                {t("mods.action_configure")}
+              </ModalAction>
+            ) : null}
             <ModalAction
               onPress={() => {
                 if (!mp.activeMod) return;
@@ -1053,8 +873,8 @@ export const ModsPage: React.FC = () => {
               }}
               isDisabled={
                 !mp.activeMod ||
-                mp.getModLIPState(mp.activeMod).sourceType !== "unique" ||
-                !mp.getModLIPState(mp.activeMod).canUpdate
+                mp.getModPackageState(mp.activeMod).sourceType !== "unique" ||
+                !mp.getModPackageState(mp.activeMod).canUpdate
               }
               variant={"secondary"}
             >
@@ -1075,7 +895,7 @@ export const ModsPage: React.FC = () => {
               { label: t("mods.field_entry"), value: mp.activeMod.entry || "-", mono: true, fullWidth: true },
               ...(mp.activeMod.author ? [{ label: t("mods.field_author"), value: mp.activeMod.author }] : []),
               { label: t("mods.action_update"), value: (() => {
-                const state = mp.getModLIPState(mp.activeMod);
+                const state = mp.getModPackageState(mp.activeMod);
                 if (state.sourceType !== "unique") return t("mods.no_update_source");
                 if (!state.canUpdate) return t("mods.update_latest");
                 return t("mods.update_available", { version: state.targetVersion });
@@ -1138,6 +958,14 @@ export const ModsPage: React.FC = () => {
         ) : null}
       </UnifiedModal>
 
+      <ModConfigModal
+        isOpen={configOpen && mp.infoOpen && !!mp.activeMod}
+        onOpenChange={setConfigOpen}
+        instance={mp.currentVersionName || ""}
+        folder={activeModFolder}
+        modName={mp.activeMod?.name || ""}
+        files={configFiles}
+      />
       <UnifiedModal
         size="wide"
         isOpen={mp.editOpen}
@@ -1268,7 +1096,7 @@ export const ModsPage: React.FC = () => {
         onConfirm={mp.closeDemotedWarning}
       >
         <ModalDescription className="whitespace-pre-wrap">
-          {t("errors.ERR_LIP_PACKAGE_DEMOTED_TO_DEPENDENCY")}
+          {t("errors.ERR_PKG_DEMOTED_TO_DEPENDENCY")}
         </ModalDescription>
         {mp.demotedWarningNames.length > 0 ? (
           <ModalNotice tone="warning" className="whitespace-pre-wrap break-all font-mono">
