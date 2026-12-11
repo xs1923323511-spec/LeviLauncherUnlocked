@@ -1,8 +1,8 @@
-# LeviLauncherUnlocked（预发布版）
+# LeviLauncherUnlocked
 
-基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) **v1.2.0-beta.6** 的 **Minecraft 基岩版（Bedrock Edition）** 启动器二改版本，面向 **Windows**。
+基于 [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher) 的 **Minecraft 基岩版（Bedrock Edition）** 启动器二改版本，面向 **Windows**。
 
-保留上游全部功能，只做一件事：让启动器安装的游戏进入后不再显示试用模式。
+保留上游全部功能，额外做到：**启动器安装的游戏进入后不再显示试用模式**。
 
 请自行评估并遵守所在地区的法律法规与服务条款。
 
@@ -10,9 +10,9 @@
 
 ## 目录
 
-- [这个版本做了什么](#这个版本做了什么)
-- [功能](#功能)
-- [二改改动清单](#二改改动清单)
+- [两个发布渠道](#两个发布渠道)
+- [稳定版 v1.1.0](#稳定版-v110)
+- [预发布版 v1.2.0-beta.x](#预发布版-v120-betax)
 - [下载与安装](#下载与安装)
 - [使用说明](#使用说明)
 - [常见问题](#常见问题)
@@ -23,19 +23,92 @@
 
 ---
 
-## 这个版本做了什么
+## 两个发布渠道
 
-Minecraft 基岩版在没有正版授权时，游戏进程向 Xbox / Store 服务查询授权会拿到试用状态，进游戏后显示「试用版」，功能受限。
+本项目提供 **2 个发布渠道**，对应上游的两个版本线。两条线都包含游戏内授权解除模块，区别在**安装阶段的行为**和**稳定性**：
 
-从 v1.2.0-beta.5 起，上游已经取消了启动器安装阶段的授权检查，所以安装本身不再需要拥有游戏。但游戏内的试用状态仍然存在。
+| | 稳定版 v1.1.0 | 预发布版 v1.2.0-beta.6 |
+| --- | --- | --- |
+| 基于上游 | v1.1.0 | v1.2.0-beta.6 |
+| 安装阶段授权检查 | **已移除**（二改） | 上游已移除 |
+| 游戏内试用解除 | ✓ | ✓ |
+| 模组列表隐藏内部模块 | ✓ | ✓ |
+| 稳定性 | 稳定 | beta，跟随上游 beta 进度 |
+| 适用场景 | 只想要一个稳定可用的启动器 | 想体验上游最新功能 |
 
-本版本只处理这一层：启动器会把一个授权解除模块部署到每个实例，游戏启动时由加载器载入，使游戏内显示为已授权。
+> 关于授权检查被移除的时间点：上游自 **v1.2.0-beta.4** 起取消了启动器安装阶段的授权检查，因此预发布线无需再做授权绕过。稳定版 v1.1.0 基于的 v1.1.0 仍然强制完整授权，因此需要本项目对其改写。
 
-**除此之外没有任何其他改动。**
+| 渠道 | Release |
+| --- | --- |
+| 稳定版 | [v1.1.0](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.1.0) |
+| 预发布版 | [v1.2.0-beta.6](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.2.0-beta.6) |
 
 ---
 
-## 功能
+## 稳定版 v1.1.0
+
+基于上游 **v1.1.0**。
+
+### 二改改动清单（相对上游 v1.1.0）
+
+按 GPL-3.0 的要求，列出相对上游 `v1.1.0` 的全部修改。源码中均以 `MOD:` 注释标记：
+
+| 文件 | 改动内容 |
+| --- | --- |
+| `internal/nativeinstall/license_windows.go` | 接受试用许可，不再因许可类型不是 Full 而中断 |
+| `internal/nativeinstall/entitlements_windows.go` | 授权状态查询直接返回已授权，不请求微软授权服务 |
+| `internal/nativeinstall/install_windows.go` | 安装时优先使用本地提供的内容密钥 |
+| `internal/mcservice/installer.go` | 安装选项不再强制要求完整授权 |
+| `internal/app/service_user.go` | 账号服务的授权信息返回已授权 |
+| `internal/app/service_mods.go` | 对外模组列表过滤内部模块 |
+| `internal/leviloader/leviloader.go` | 内嵌授权解除模块，并在每个实例自动部署与刷新 |
+| `internal/cli/cmd_installer.go` | 命令行授权状态显示 |
+| `internal/cli/cmd_create.go` | 命令行安装前的授权门禁 |
+| `internal/cli/cmd_account.go` | 命令行账号授权状态 |
+| `internal/update/update.go` | 版本信息 |
+| `frontend/src/components/UserAvatar.tsx` | 界面账号面板的授权状态 |
+| `frontend/src/utils/modIntelligenceResolver.ts` | 界面模组列表过滤 |
+| `internal/cli/cmd_account_test.go`<br>`internal/cli/cmd_create_test.go`<br>`internal/cli/cmd_mod_test.go` | 适配上述行为的单元测试 |
+
+如需精确对照，可与上游 tag `v1.1.0` 做 diff。
+
+### 稳定版下载
+
+见 Release [v1.1.0](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.1.0)。
+
+含两个文件：`LeviLauncher.exe` 和 `LeviLauncherUnlocked-v1.1.0-source.zip`。
+
+---
+
+## 预发布版 v1.2.0-beta.x
+
+基于上游**预发布**版本线（当前为 **v1.2.0-beta.6**）。
+
+### 为什么要有预发布版
+
+上游从 **v1.2.0-beta.4** 起取消了启动器安装阶段的授权检查（不再需要拥有游戏即可安装），但游戏内的试用状态仍然存在。本渠道跟随上游 beta 更新，仅保留游戏内授权解除模块。
+
+### 二改改动清单（相对上游 v1.2.0-beta.x）
+
+源码中均以 `MOD:` 注释标记：
+
+| 文件 | 改动内容 |
+| --- | --- |
+| `internal/leviloader/leviloader.go` | 内嵌授权解除模块，并在每个实例自动部署 |
+| `internal/app/service_mods.go` | 对外模组列表过滤内部模块 |
+| `frontend/src/utils/modIntelligenceResolver.ts` | 界面模组列表同步过滤 |
+| `internal/update/update.go` | 版本号 |
+| `build/windows/info.json` | 可执行文件的版本信息 |
+
+安装阶段的授权检查**没有**改动——上游 beta.4 起已经不需要了。
+
+### 预发布版下载
+
+见 [Releases](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)。最新预发布版为 [v1.2.0-beta.6](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.2.0-beta.6)。
+
+---
+
+## 通用功能
 
 ### 上游原有功能（全部保留）
 
@@ -50,7 +123,7 @@ Minecraft 基岩版在没有正版授权时，游戏进程向 Xbox / Store 服�
 - CurseForge 与 LeviMC 模组仓库对接
 - 多语言界面
 
-### 本版本新增
+### 本二改新增
 
 | 功能 | 说明 |
 | --- | --- |
@@ -58,28 +131,6 @@ Minecraft 基岩版在没有正版授权时，游戏进程向 Xbox / Store 服�
 | **模组列表不显示内部模块** | 保持列表整洁，不影响其他模组的识别、启用与更新 |
 
 以上全部自动完成，不需要任何手动配置。
-
----
-
-## 二改改动清单
-
-按 GPL-3.0 的要求，这里列出相对于上游 `v1.2.0-beta.6` 的全部修改。源码中均以 `MOD:` 注释标记：
-
-```bash
-grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
-```
-
-| 文件 | 改动内容 |
-| --- | --- |
-| `internal/leviloader/leviloader.go` | 内嵌授权解除模块，并在每个实例自动部署 |
-| `internal/app/service_mods.go` | 对外模组列表过滤内部模块 |
-| `frontend/src/utils/modIntelligenceResolver.ts` | 界面模组列表同步过滤 |
-| `internal/update/update.go` | 版本号改为 `1.2.0-beta.6` |
-| `build/windows/info.json` | 可执行文件的版本信息 |
-
-> 安装阶段的授权检查**没有**改动——上游 beta5 已经不需要了。
-
-如需精确对照，可与上游 tag `v1.2.0-beta.6` 做 diff。
 
 ---
 
@@ -91,12 +142,14 @@ grep -rn "MOD:" --include=*.go --include=*.ts --include=*.tsx .
 
 **[→ 前往 Releases 下载](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)**
 
+> 想要稳定就用 **v1.1.0**，想跟上游新功能就用 **预发布版**。
+
 每次发布提供两个文件：
 
 | 文件 | 说明 |
 | --- | --- |
 | `LeviLauncher.exe` | 启动器主程序，单文件，直接运行 |
-| `LeviLauncherUnlocked-vx.x.x-source.zip` | 完整源码包，供自行编译或审计 |
+| `LeviLauncherUnlocked-vx.y.z-source.zip` | 完整源码包，供自行编译或审计 |
 
 ### 2. 安装运行库（重要）
 
@@ -214,6 +267,17 @@ LeviLauncher.exe install <版本>       # 安装版本
 
 这是**正常现象**。该模块是启动器内部使用的，故意不在列表里显示，但它照常被加载、照常生效。其他模组的识别与管理不受影响。
 
+### Q：CurseForge 点下载提示「没有可安装的文件」
+
+这是上游 v1.2.0-beta 的包管理器行为。部分 CurseForge 项目的文件被作者设置为禁止第三方程序下载（只允许在网页手动下载）。此时请手动下载后导入，这不是本项目的问题。稳定版 v1.1.0 没有这个限制。
+
+### Q：我该下载稳定版还是预发布版
+
+| 场景 | 建议 |
+| --- | --- |
+| 只想稳定地用，不想跟进新功能 | 稳定版 v1.1.0 |
+| 想要上游最新功能（修复、UI 改进、新适配） | 预发布版 |
+
 ### Q：能不能在别的系统上用
 
 仅支持 **Windows 10 / 11（x64）**。
@@ -317,14 +381,15 @@ msbuild Hijack.sln /t:Rebuild /p:Configuration=Release /p:Platform=x64
 
 ### 发布新版本
 
-1. 同步上游源码，重新应用二改补丁
+1. 同步上游源码到 `main`，保留二改补丁
 2. 调整 `build/config.yml`、`build/windows/info.json` 与 `internal/update/update.go` 的版本
 3. 按上面步骤构建
 4. 打包 `LeviLauncher.exe` 与协议文件
 5. 在 GitHub 页面新建 Release，上传构建物与源码包
-6. 提交源码改动
+6. 打上版本 tag 并推送
 
 > 二进制不进 git 仓库，只作为 Release 附件分发，这样仓库体积不会随版本累积膨胀。
+> 版本用 tag 标记，不额外开分支。
 
 ---
 
