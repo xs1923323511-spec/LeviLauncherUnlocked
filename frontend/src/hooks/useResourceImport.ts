@@ -19,9 +19,11 @@ type TFunc = (key: string, opts?: Record<string, unknown>) => string;
 /** Every extension an import accepts; directories are accepted too. */
 export const IMPORT_EXTENSIONS = [
   "mcworld",
+  "mctemplate",
   "mcpack",
   "mcaddon",
   "mcmod",
+  "mcmodpack",
   "zip",
   "toml",
   "dll",

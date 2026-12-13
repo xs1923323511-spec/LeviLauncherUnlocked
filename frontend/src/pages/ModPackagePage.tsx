@@ -87,6 +87,7 @@ import {
 } from "@/utils/modIntelligenceResolver";
 import {
   fetchPackageDetail,
+  isGameVersionCompatible,
   isLeviLaminaVersionCompatible,
   resolveSupportedGameVersionsByLLRanges,
   type PackageDetail,
@@ -95,6 +96,7 @@ import {
 } from "@/utils/content";
 import {
   displayIdentity,
+  displayPackageId,
   foldVariantIdentifier,
   LAUNCHER_PLATFORM,
   licenseFamily,
@@ -266,9 +268,9 @@ const ModPackagePage: React.FC = () => {
     useState<string>("");
   const [actionRunning, setActionRunning] = useState<boolean>(false);
   const [instancesLoaded, setInstancesLoaded] = useState<boolean>(false);
-  // The install dialog was opened by a levilauncher:// link.
+  // The install dialog was opened by a levimc:// link.
   const [linkDialog, setLinkDialog] = useState<boolean>(false);
-  // Why a levilauncher:// link could not open the install dialog.
+  // Why a levimc:// link could not open the install dialog.
   const [linkProblem, setLinkProblem] = useState<string>("");
   const handledLinkKeyRef = useRef<string>("");
 
@@ -673,7 +675,8 @@ const ModPackagePage: React.FC = () => {
       const id = hash < 0 ? shown : shown.slice(0, hash);
       const variant = hash < 0 ? "" : shown.slice(hash);
       const ref = pkg?.detail?.dependencies[id.toLowerCase()];
-      return ref?.name ? `${ref.name}${variant}` : shown;
+      // The lookup uses the id; only what is shown drops levimc.internal.
+      return ref?.name ? `${ref.name}${variant}` : displayPackageId(shown);
     },
     [pkg?.detail],
   );
@@ -687,10 +690,17 @@ const ModPackagePage: React.FC = () => {
     () =>
       activeVariantFiles.map((file) => {
         const hasLLRequirement = file.llDependencyRanges.length > 0;
+        // The ranges of the client game the version depends on: the game of
+        // the instance must satisfy them, with or without LeviLamina.
+        const gameRanges = file.gameDependencyRanges || [];
         const supportedGameVersions = hasLLRequirement
           ? resolveSupportedGameVersionsByLLRanges(
               file.llDependencyRanges,
               gameToLLVersions,
+            ).filter(
+              (game) =>
+                gameRanges.length === 0 ||
+                isGameVersionCompatible(game, gameRanges),
             )
           : [];
 
@@ -698,6 +708,7 @@ const ModPackagePage: React.FC = () => {
           file,
           supportedGameVersions,
           hasLLRequirement,
+          gameRanges,
         };
       }),
     [activeVariantFiles, gameToLLVersions],
@@ -718,6 +729,7 @@ const ModPackagePage: React.FC = () => {
   }, [instanceGameVersions, installDialogSelectedInstance]);
 
   const dialogRequiresLL = Boolean(installDialogFileState?.hasLLRequirement);
+  const dialogRequiresGame = Boolean(installDialogFileState?.gameRanges?.length);
 
   // The release GDK builds that can be downloaded, read once a version that
   // needs another game is chosen: a new instance of such a build can run it.
@@ -791,6 +803,13 @@ const ModPackagePage: React.FC = () => {
 
   const installDialogGameVersionCompatible = useMemo<boolean>(() => {
     if (!installDialogFileState) return false;
+    const gameRanges = installDialogFileState.gameRanges || [];
+    if (
+      gameRanges.length > 0 &&
+      !isGameVersionCompatible(installDialogInstanceGameVersion, gameRanges)
+    ) {
+      return false;
+    }
     if (!installDialogFileState.hasLLRequirement) return true;
     if (!mappingAvailable) return false;
     if (!installDialogInstanceGameVersion) return false;
@@ -805,10 +824,10 @@ const ModPackagePage: React.FC = () => {
 
   // A version the instance's game cannot run needs another game, not
   // LeviLamina: the loader hints and the loader page do not apply then.
+  // A version for the client game alone needs no LeviLamina mapping to tell.
   const dialogGameIncompatible =
-    dialogRequiresLL &&
-    mappingReady &&
-    mappingAvailable &&
+    (dialogRequiresLL || dialogRequiresGame) &&
+    (!dialogRequiresLL || (mappingReady && mappingAvailable)) &&
     Boolean(installDialogInstanceGameVersion) &&
     !installDialogGameVersionCompatible;
 
@@ -923,12 +942,13 @@ const ModPackagePage: React.FC = () => {
     queryInstancePackageState,
   ]);
 
+  // A modpack sets up the game of its game dependency: the client game,
+  // LeviLamina (which runs on certain games), or both.
   const dialogNeedsOtherGame =
     installDialogOpen &&
     Boolean(installDialogFileState?.file.modpack) &&
-    Boolean(installDialogFileState?.hasLLRequirement) &&
-    mappingReady &&
-    mappingAvailable &&
+    (dialogRequiresLL || dialogRequiresGame) &&
+    (!dialogRequiresLL || (mappingReady && mappingAvailable)) &&
     !installDialogGameVersionCompatible;
 
   useEffect(() => {
@@ -960,6 +980,7 @@ const ModPackagePage: React.FC = () => {
     if (!dialogNeedsOtherGame || !gdkReleaseVersions) return null;
     return pickSetupTarget({
       llRanges: installDialogFileState?.file.llDependencyRanges || [],
+      gameRanges: installDialogFileState?.gameRanges || [],
       gameToLLVersions,
       availableGames: gdkReleaseVersions,
     });
@@ -973,13 +994,19 @@ const ModPackagePage: React.FC = () => {
   const handleCreateInstanceForVersion = useCallback(() => {
     if (!dialogSetupTarget || !installDialogTriggerVersion) return;
     setInstallDialogOpen(false);
+    // LeviLamina is set up only for a version that depends on it
+    // (llVersion); for one that depends on the client game alone, the user
+    // may still turn it on when LeviLamina supports the game.
+    const llVersion = dialogSetupTarget.llVersion;
     navigate(ROUTES.install, {
       state: {
         mirrorVersion: dialogSetupTarget.gameVersion,
         mirrorType: "Release",
         packageType: "gdk",
-        isLeviLaminaSupported: true,
-        llVersion: dialogSetupTarget.llVersion,
+        isLeviLaminaSupported:
+          Boolean(llVersion) ||
+          Boolean(gameToLLVersions?.[dialogSetupTarget.gameVersion]?.length),
+        ...(llVersion ? { llVersion } : {}),
         pendingPackage: {
           identifier: activePackageIdentifier,
           name: pkg?.name || activePackageIdentifier,
@@ -991,6 +1018,7 @@ const ModPackagePage: React.FC = () => {
   }, [
     activePackageIdentifier,
     dialogSetupTarget,
+    gameToLLVersions,
     installDialogTriggerVersion,
     location.pathname,
     location.search,
@@ -1073,16 +1101,21 @@ const ModPackagePage: React.FC = () => {
     if (!installDialogOpen) setLinkDialog(false);
   }, [installDialogOpen]);
 
-  // A levilauncher:// link (useDeepLinks) opens this page with `link=1`, the
+  // A levimc:// link (useDeepLinks) opens this page with `link=1`, the
   // version in `version` and the variant after `#` in the id. It only opens
   // the install dialog; the user picks the instance and confirms.
-  const linkRequest = useMemo<{ version: string; variant: string } | null>(() => {
+  const linkRequest = useMemo<{
+    version: string;
+    variant: string;
+    server: boolean;
+  } | null>(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("link") !== "1") return null;
     const hash = identifier.indexOf("#");
     return {
       version: String(params.get("version") || "").trim(),
       variant: hash < 0 ? "" : identifier.slice(hash + 1).trim(),
+      server: params.get("side") === "server",
     };
   }, [identifier, location.search]);
 
@@ -1105,6 +1138,13 @@ const ModPackagePage: React.FC = () => {
     handledLinkKeyRef.current = location.key;
 
     const name = pkg.name || pkg.identifier;
+    // A link of the server is lip's; the backend found no lip to hand it to.
+    if (linkRequest.server) {
+      setLinkProblem(
+        t("deeplink.server_needs_lip", { name, url: "https://levimc.org/lip/" }),
+      );
+      return;
+    }
     if (
       linkRequest.variant &&
       !visiblePackageVariants.some((variant) => variant.key === linkRequest.variant)
@@ -1179,6 +1219,10 @@ const ModPackagePage: React.FC = () => {
       const gameVersion = normalizeGameVersion(
         instanceGameVersions[instanceName] || "",
       );
+      const gameRanges = installDialogFileState?.gameRanges || [];
+      if (gameRanges.length > 0 && !isGameVersionCompatible(gameVersion, gameRanges)) {
+        return false;
+      }
       if (installDialogFileState?.hasLLRequirement) {
         return (
           mappingAvailable &&
@@ -1561,10 +1605,10 @@ const ModPackagePage: React.FC = () => {
                         title={pkg.projectUrl}
                         onClick={() => Browser.OpenURL(pkg.projectUrl)}
                       >
-                        {pkg.identifier}
+                        {displayPackageId(pkg.identifier)}
                       </button>
                     ) : (
-                      pkg.identifier
+                      displayPackageId(pkg.identifier)
                     )}
                   </Chip.Label>
                 </Chip>
@@ -1915,8 +1959,7 @@ const ModPackagePage: React.FC = () => {
               })}
             </div>
           ) : null}
-          {installDialogFileState?.hasLLRequirement &&
-          mappingReady &&
+          {(dialogRequiresLL ? mappingReady : dialogRequiresGame) &&
           !installDialogGameVersionCompatible ? (
             <div className="text-xs text-rose-500">
               {t("catalog.files.select_version_incompatible_hint", {
@@ -1929,11 +1972,16 @@ const ModPackagePage: React.FC = () => {
           {dialogSetupTarget && !actionRunning ? (
             <div className="flex flex-col gap-2 rounded-xl bg-surface-secondary/60 p-3">
               <div className="text-xs text-muted dark:text-zinc-400">
-                {t("catalog.files.new_instance_hint", {
-                  version: installDialogTriggerVersion,
-                  gameVersion: dialogSetupTarget.gameVersion,
-                  llVersion: dialogSetupTarget.llVersion,
-                })}
+                {dialogSetupTarget.llVersion
+                  ? t("catalog.files.new_instance_hint", {
+                      version: installDialogTriggerVersion,
+                      gameVersion: dialogSetupTarget.gameVersion,
+                      llVersion: dialogSetupTarget.llVersion,
+                    })
+                  : t("catalog.files.new_instance_hint_game", {
+                      version: installDialogTriggerVersion,
+                      gameVersion: dialogSetupTarget.gameVersion,
+                    })}
               </div>
               <Button
                 size="sm"

@@ -149,7 +149,7 @@
       "launch_dependencies": "若缺少 GameInput、Visual C++ 執行庫或 Gaming Services，LeviLauncher 會在啟動前引導你完成安裝。",
       "mods_card": "Mods 卡片會顯示目前實例已啟用的模組，並可一鍵進入完整 Mods 頁面。",
       "content_counts_card": "內容管理卡片會顯示世界、資源包和行為包數量，點擊對應列可直接進入頁面。",
-      "content_download_sources": "下載卡片可直接進入資源市場（LeviMC 和 CurseForge），方便在啟動器內取得內容。",
+      "content_download_sources": "資源中心卡片可直接瀏覽 LeviMC 和 CurseForge，方便在啟動器內取得內容。",
       "settings_personalize": "可在設定中調整主題、配色、背景等外觀選項，讓啟動器更符合你的使用習慣。",
       "settings_storage_path": "你可以在設定中修改儲存路徑；遷移或保存內容前，請先確認目標目錄可寫。",
       "download_mirror": "如果下載速度較慢，可在設定中切換鏡像源或檢查相關網路選項。",
@@ -665,6 +665,10 @@
         "preset_custom": "自訂",
         "save_success": "GitHub 代理已儲存",
         "save_failed": "儲存 GitHub 代理失敗"
+      },
+      "run_hooks": {
+        "title": "執行鉤子命令",
+        "desc": "執行套件在安裝或解除安裝時執行的命令（lip 的 run_hooks）。新的或有變更的命令會先列出，由你確認。"
       }
     },
     "mirror_source": {
@@ -1322,6 +1326,7 @@
     "ERR_PKG_VERSION_REQUIRED": "必須指定套件的版本",
     "ERR_PKG_LOCAL_NOT_FOUND": "找不到套件檔案或資料夾。",
     "ERR_PKG_LOCAL_NOT_A_PACKAGE": "不是 LeviMC 套件（缺少 lip.toml）。",
+    "ERR_WORLD_EXISTS_SKIPPED": "世界已存在，已略過。",
     "ERR_PKG_INSTALL_FAILED": "安裝套件失敗",
     "ERR_PKG_UNINSTALL_FAILED": "解除安裝套件失敗",
     "ERR_PKG_QUERY_FAILED": "查詢套件狀態失敗",
@@ -1349,6 +1354,7 @@
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_INSTALL_FAILED": "部分由套件管理器管理的模組套件安裝失敗",
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_MISSING": "部分由套件管理器管理的模組套件未能還原",
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_VERSION_MISMATCH": "部分由套件管理器管理的模組套件版本與備份不一致",
+    "ERR_INSTANCE_BACKUP_RESTORE_CONFIG_MOD_MISSING": "部分模組設定未還原，因為對應的模組未安裝",
     "ERR_AUTH_FAILED": "無法取得目前帳戶的下載授權。請檢查網路，並透過啟動器頭像重新整理帳戶後重試。",
     "ERR_AUTH_TIMEOUT": "登入逾時，請重試。",
     "ERR_AUTH_DEVICE_CACHE": "無法讀取裝置授權快取，請檢查目前 Windows 使用者與檔案權限。",
@@ -1431,10 +1437,11 @@
     "ERR_UPGRADE_INSTALLER_NOT_SPECIFIED": "未選擇安裝包。",
     "ERR_UWP_DELTA_UNAVAILABLE": "這個版本無法只下載變動部分來升級（伺服器或安裝包不支援），請改為下載完整安裝包。",
     "ERR_UWP_DELTA_DOWNLOAD": "下載變動區塊失敗。請檢查網路後重試，實例沒有任何改動。",
-    "ERR_UNSUPPORTED_FILE": "不支援的檔案或資料夾。請匯入 .mcworld、.mcpack、.mcaddon、.mcmod、.zip、.toml、.dll 或資料夾。",
+    "ERR_UNSUPPORTED_FILE": "不支援的檔案或資料夾。請匯入 .mcworld、.mcpack、.mcaddon、.mcmod、.mcmodpack、.zip、.toml、.dll 或資料夾。",
+    "ERR_NOT_A_MODPACK": "不是整合包。.mcmodpack 檔案必須是 ZIP 壓縮檔，且其 lip.toml 依賴 \"@modpack\" 和遊戲（github.com/LiteLDev/minecraft）。",
     "ERR_FILE_NOT_FOUND": "找不到檔案或資料夾。",
     "ERR_ARKE_GAME_UNSUPPORTED": "Arke 沒有適用於此實例遊戲版本的版本。",
-    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke 需要的 LeviLamina 版本與此實例不同。請先在資源市場的 Arke 頁面安裝 Arke，再安裝光影包。",
+    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke 需要的 LeviLamina 版本與此實例不同。請先在 LeviMC 的 Arke 頁面安裝 Arke，再安裝光影包。",
     "ERR_PKG_INDEX_UNAVAILABLE": "無法連線模組目錄（levimc.org）。",
     "ERR_MODCFG_PATH": "無法開啟此設定檔。",
     "ERR_MODCFG_READ": "無法讀取設定檔。",
@@ -1447,9 +1454,13 @@
     "ERR_MODPACK_OUTPUT": "無法將整合包儲存到該位置。",
     "ERR_MODPACK_READ": "無法讀取整合包：其中沒有有效的 lip.toml。",
     "ERR_MODPACK_NO_CLIENT_ENTRY": "此套件沒有適用於 Minecraft 用戶端的內容。",
-    "ERR_MODPACK_NO_LEVILAMINA": "此整合包沒有聲明所需的 LeviLamina。",
+    "ERR_MODPACK_NO_GAME_DEPENDENCY": "此整合包沒有聲明所需的 Minecraft 或 LeviLamina。",
     "ERR_MODPACK_LOADER_DB": "無法載入 LeviLamina 版本列表，請檢查網絡後重試。",
-    "ERR_MODPACK_NO_GAME": "沒有能執行此整合包所需 LeviLamina 的正式版 Minecraft。"
+    "ERR_MODPACK_NO_GAME": "沒有符合此整合包要求的正式版 Minecraft。",
+    "ERR_MODPACK_NO_GAME_VERSION": "此實例的遊戲版本未知，或不是 1.21.130 這樣的版本號，無法匯出為整合包。",
+    "ERR_OPTIONS_NOT_FOUND": "該玩家還沒有 options.txt，請先以該玩家啟動遊戲。",
+    "ERR_OPTIONS_INVALID": "鍵不能包含「:」，值不能包含換行。",
+    "ERR_OPTIONS_NO_PLAYER": "此實例還沒有玩家檔案，請先啟動遊戲並登入。"
   },
   "filemanager": {
     "sort": {
@@ -1569,7 +1580,7 @@
     "decline": "不同意，退出"
   },
   "contentdownload": {
-    "title": "資源市場"
+    "title": "資源中心"
   },
   "curseforge": {
     "title": "CurseForge",
@@ -1709,18 +1720,19 @@
       "released_on": "發布於 {{date}}",
       "no_client_variant": "此模組沒有可在 {{platform}} 用戶端上安裝的變體，LeviLauncher 無法安裝。",
       "new_instance_hint": "版本 {{version}} 可在 Minecraft {{gameVersion}} + LeviLamina {{llVersion}} 上執行，可以為它新建一個該遊戲版本的實例。",
+      "new_instance_hint_game": "版本 {{version}} 可在 Minecraft {{gameVersion}} 上執行，可以為它新建一個該遊戲版本的實例。",
       "new_instance_button": "新建 Minecraft {{gameVersion}} 實例"
     },
     "guide": {
       "open_button": "開發者指南",
-      "title": "資源市場開發者指南",
-      "description": "如果你希望自己的模組出現在 LeviLauncher 的資源市場中，請按照文件在倉庫中提供 lip.toml 並發布。",
+      "title": "LeviMC 開發者指南",
+      "description": "如果你希望自己的模組出現在 LeviLauncher 的 LeviMC 頁面中，請按照文件在倉庫中提供 lip.toml 並發布。",
       "manifest_hint": "當模組最新版本的 lip.toml 中有 side = \"client\" 且 platform = \"win-x64\" 的條目時，LeviLauncher 才會收錄它，並安裝與之相符的變體：優先 \"client\"，其次預設變體 \"\"，其餘按名稱排序。",
       "variant_hint": "請為每個支援的執行端和平台各新增一個條目，例如在伺服器端條目旁新增 side = \"client\"、platform = \"win-x64\" 的 [[variants.\"\"]] 條目。在 [info] tags 中使用 \"library\"、\"economy\" 等推薦標籤，模組就會出現在對應的篩選中。",
       "docs_button": "查看完整規範",
       "close_button": "關閉"
     },
-    "title": "資源市場",
+    "title": "LeviMC",
     "sort_options": {
       "relevance": "相關性",
       "popularity": "熱度",
@@ -1750,7 +1762,9 @@
     },
     "category": {
       "mod": "模組",
-      "modpack": "整合包"
+      "modpack": "整合包",
+      "addon": "附加包",
+      "world": "世界"
     },
     "tags": {
       "adventure": "冒險",
@@ -2690,7 +2704,7 @@
         "title": "GitHub（LeviLamina 與模組）"
       },
       "ep_levimc": {
-        "title": "levimc.org（資源市場）"
+        "title": "levimc.org"
       },
       "ep_github_proxy": {
         "title": "GitHub 代理（{{proxy}}）",
@@ -2765,23 +2779,24 @@
     "retry_in_game": "請返回遊戲重新點擊登入。"
   },
   "deeplink": {
-    "dialog_notice": "來自網站或其他應用程式的 levilauncher:// 連結要求安裝此模組。在你選擇實例並確認之前，不會安裝任何內容。",
+    "dialog_notice": "來自網站或其他應用程式的 levimc:// 連結要求安裝此模組。在你選擇實例並確認之前，不會安裝任何內容。",
     "mod_label": "模組",
     "compatible_only": "僅列出遊戲版本受此模組支援的實例。",
     "no_compatible_instance": "你的實例都不是此模組支援的遊戲版本，因此列出全部實例。",
-    "not_in_catalog": "連結要求的 {{id}} 不在資源市場中，或無法查詢。未安裝任何內容。",
+    "not_in_catalog": "連結要求的 {{id}} 不在 LeviMC 中，或無法查詢。未安裝任何內容。",
     "load_failed": "連結要求的是 {{id}}。未安裝任何內容。",
     "version_unavailable": "連結要求 {{name}} 的 {{version}} 版本，但該版本沒有適用於 {{platform}} 的建置。未安裝任何內容，請在下方選擇其他版本。",
     "variant_unavailable": "連結要求 {{name}} 的 {{variant}} 變體，但該變體沒有適用於 {{platform}} 的建置。未安裝任何內容。",
     "no_installable_version": "{{name}} 沒有可在 {{platform}} 上安裝的版本。未安裝任何內容。",
-    "no_instances": "連結要求安裝模組，但還沒有任何實例。請先建立實例，然後重新開啟連結。"
+    "no_instances": "連結要求安裝模組，但還沒有任何實例。請先建立實例，然後重新開啟連結。",
+    "server_needs_lip": "此連結要求在伺服器上安裝 {{name}}。伺服器由 lip 安裝，但找不到 lip：請從 {{url}} 安裝後再次開啟連結。未安裝任何內容。"
   },
   "import": {
     "file_filter": "可匯入的檔案",
     "choose_files": "選擇檔案…",
     "choose_folders": "選擇資料夾…",
     "more_options": "更多匯入方式",
-    "drop_hint": "拖入地圖、資源包、附加包、模組（.mcworld .mcpack .mcaddon .mcmod .zip .toml .dll）或資料夾以匯入",
+    "drop_hint": "拖入地圖、資源包、附加包、模組（.mcworld .mcpack .mcaddon .mcmod .mcmodpack .zip .toml .dll）或資料夾以匯入",
     "overwrite_body": "已安裝同名或同 UUID 的內容，是否覆蓋？",
     "dll": {
       "title": "填寫 DLL 模組清單",
@@ -2869,7 +2884,7 @@
       "description": "選擇要分享的內容。從外部安裝的套件以精確版本引用，匯入時再下載；只有別處沒有的內容才會打包進檔案。",
       "confirm": "匯出…",
       "save_title": "儲存整合包",
-      "zip_filter": "整合包 (ZIP)",
+      "file_filter": "整合包 (.mcmodpack)",
       "done": "整合包已儲存到 {{path}}",
       "failed": "匯出失敗（{{code}}）",
       "name": "名稱",
@@ -2879,8 +2894,8 @@
       "id_invalid": "請使用模組路徑，例如 modpack.local/my-pack",
       "version_invalid": "請使用 1.0.0 這樣的版本號",
       "name_required": "請輸入名稱",
-      "kind_modpack": "整合包：匯入時會建立一個裝有 LeviLamina {{leviLamina}} 的新實例（基於 Minecraft {{game}}）。",
-      "kind_content": "內容包：不含 LeviLamina，可匯入到內容相容的任何遊戲版本的實例中。",
+      "kind_modpack": "適用於 Minecraft {{game}} 並帶有 LeviLamina {{leviLamina}} 的整合包：匯入時會以它們建立一個新實例。",
+      "kind_modpack_no_loader": "適用於 Minecraft {{game}}、不含 LeviLamina 的整合包：匯入時會建立一個該遊戲版本的新實例。",
       "game_differs": "本實例執行的是 Minecraft {{game}}，但匯入時該版本的 LeviLamina 會安裝 Minecraft {{setup}}。",
       "player": "世界所屬玩家",
       "contents": "內容",
@@ -2891,9 +2906,10 @@
       "group": {
         "dependency": "依賴",
         "config": "模組設定",
-        "mod": "手動加入的模組",
+        "mod": "模組",
         "localPackage": "本地套件",
         "world": "世界",
+        "addon": "附加包",
         "behaviorPack": "行為包",
         "resourcePack": "資源包",
         "skinPack": "皮膚包"
@@ -2901,9 +2917,10 @@
       "group_hint": {
         "dependency": "匯入時按此處安裝的精確版本下載。",
         "config": "你的設定，會覆蓋模組的預設設定。",
-        "mod": "打包進檔案，因為別處無法下載。",
+        "mod": "以 .mcmod 打包進檔案。",
         "localPackage": "打包進檔案，因為它們來自本地檔案。",
         "world": "以 .mcworld 打包進檔案。",
+        "addon": "以 .mcaddon 打包進檔案。",
         "behaviorPack": "以 .mcpack 打包進檔案。",
         "resourcePack": "以 .mcpack 打包進檔案。",
         "skinPack": "以 .mcpack 打包進檔案。"
@@ -2911,16 +2928,47 @@
     },
     "import": {
       "title": "匯入整合包",
-      "description": "此整合包會以它所針對的遊戲和 LeviLamina 建立一個新實例，然後安裝其中的模組、設定和內容。",
+      "description": "此整合包會以它所針對的遊戲（以及它需要的 LeviLamina）建立一個新實例，然後安裝其中的模組、設定和內容。",
       "install_here": "裝入目前實例",
       "create": "建立實例",
       "download_and_create": "下載遊戲並建立",
       "target": "Minecraft {{game}} + LeviLamina {{leviLamina}}",
+      "target_game": "Minecraft {{game}}",
+      "target_no_loader": "Minecraft {{game}}（不含 LeviLamina）",
       "installer_ready": "遊戲安裝檔已下載，將直接重用。",
       "installer_download": "將先下載遊戲安裝檔，下載完成後會提示你建立實例。",
       "installer_missing": "沒有可下載的該遊戲版本安裝檔。",
       "download_started": "正在下載 Minecraft {{version}}，完成後會提示你建立實例。",
       "failed": "無法匯入此整合包（{{code}}）"
     }
+  },
+  "packages": {
+    "hooks_confirm": {
+      "title": "要執行這些套件的命令嗎？",
+      "body": "這些套件在安裝或解除安裝時會在這部電腦上執行命令。請只在信任這些套件時執行。",
+      "run": "執行命令",
+      "skip": "略過命令",
+      "uninstall": "解除安裝",
+      "hint": "略過時套件仍會安裝，但不執行其命令。命令有變更時會再次詢問。可在 設定 → 套件 中關閉鉤子命令。"
+    }
+  },
+  "playerOptions": {
+    "section_title": "遊戲選項",
+    "section_body": "編輯玩家的 options.txt：畫面、操作等遊戲按玩家儲存的設定。",
+    "open": "編輯選項",
+    "title": "遊戲選項（options.txt）",
+    "description": "儲存時寫入；請先關閉遊戲，否則遊戲結束時會覆寫這些值。",
+    "player": "玩家",
+    "search": "搜尋鍵或值",
+    "empty": "沒有選項。以該玩家啟動過遊戲後才會出現。",
+    "key": "鍵",
+    "value": "值",
+    "add": "新增選項",
+    "remove": "移除",
+    "save": "儲存",
+    "save_count": "儲存 {{count}} 項變更",
+    "saved": "已儲存 {{count}} 項選項",
+    "failed": "無法更新選項（{{code}}）",
+    "backup_hint": "每次儲存前的檔案會以 options.txt.backup 保留在同一資料夾。"
   }
 }

@@ -149,7 +149,7 @@
       "launch_dependencies": "หากไม่มี GameInput, Visual C++ Runtime หรือ Gaming Services LeviLauncher จะแนะนำขั้นตอนติดตั้งก่อนเปิดเกม",
       "mods_card": "การ์ดม็อดแสดงม็อดที่เปิดใช้งานในชุดติดตั้งเกมปัจจุบัน และคลิกครั้งเดียวเพื่อเปิดหน้าจัดการม็อดได้",
       "content_counts_card": "การ์ดเนื้อหาแสดงจำนวนโลก รีซอร์ซแพ็ก และบีเฮฟวิเออร์แพ็ก โดยแต่ละแถวสามารถเปิดหน้าที่เกี่ยวข้องได้",
-      "content_download_sources": "ใช้การ์ดดาวน์โหลดเพื่อเลือกดูตลาดทรัพยากร (LeviMC และ CurseForge) โดยไม่ต้องออกจากตัวเปิดเกม",
+      "content_download_sources": "ใช้การ์ดศูนย์รวมทรัพยากรเพื่อเลือกดู LeviMC และ CurseForge โดยไม่ต้องออกจากตัวเปิดเกม",
       "settings_personalize": "คุณสามารถปรับธีม สี พื้นหลัง และรูปลักษณ์อื่น ๆ ได้ในหน้าการตั้งค่า",
       "settings_storage_path": "คุณสามารถเปลี่ยนตำแหน่งจัดเก็บข้อมูลในหน้าการตั้งค่าได้ ตรวจสอบว่าโฟลเดอร์ปลายทางเขียนข้อมูลได้ก่อนย้ายเนื้อหา",
       "download_mirror": "หากดาวน์โหลดช้า ลองเปลี่ยนเซิร์ฟเวอร์สำรองหรือตัวเลือกเครือข่ายที่เกี่ยวข้องในหน้าการตั้งค่า",
@@ -650,6 +650,10 @@
         "preset_custom": "กำหนดเอง",
         "save_success": "บันทึกพร็อกซี GitHub แล้ว",
         "save_failed": "บันทึกพร็อกซี GitHub ไม่สำเร็จ"
+      },
+      "run_hooks": {
+        "title": "Run hook commands",
+        "desc": "Run the commands that packages run when they are installed or uninstalled (lip's run_hooks). New or changed commands are shown for you to confirm first."
       }
     },
     "mirror_source": {
@@ -1302,6 +1306,7 @@
     "ERR_PKG_VERSION_REQUIRED": "จำเป็นต้องระบุเวอร์ชันแพ็กเกจ",
     "ERR_PKG_LOCAL_NOT_FOUND": "ไม่พบแพ็กเกจ",
     "ERR_PKG_LOCAL_NOT_A_PACKAGE": "ไม่ใช่แพ็กเกจ LeviMC (ไม่มี lip.toml)",
+    "ERR_WORLD_EXISTS_SKIPPED": "มีโลกนี้แล้ว จึงข้าม",
     "ERR_PKG_INSTALL_FAILED": "ติดตั้งแพ็กเกจไม่สำเร็จ",
     "ERR_PKG_UNINSTALL_FAILED": "ถอนการติดตั้งแพ็กเกจไม่สำเร็จ",
     "ERR_PKG_QUERY_FAILED": "ตรวจสอบสถานะแพ็กเกจไม่สำเร็จ",
@@ -1329,6 +1334,7 @@
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_INSTALL_FAILED": "ติดตั้งแพ็กเกจที่จัดการไว้บางรายการไม่สำเร็จ",
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_MISSING": "แพ็กเกจที่จัดการไว้บางรายการไม่ได้ถูกกู้คืน",
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_VERSION_MISMATCH": "เวอร์ชันแพ็กเกจที่จัดการไว้บางรายการไม่ตรงกับข้อมูลสำรอง",
+    "ERR_INSTANCE_BACKUP_RESTORE_CONFIG_MOD_MISSING": "การตั้งค่าม็อดบางรายการไม่ได้รับการกู้คืน เนื่องจากไม่ได้ติดตั้งม็อดนั้น",
     "ERR_AUTH_FAILED": "ลงชื่อเข้าใช้หรือยืนยันสิทธิ์ Microsoft ไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
     "ERR_AUTH_BROWSER_STORE_UNAVAILABLE": "ไม่สามารถใช้การยืนยันสิทธิ์ติดตั้งจาก Microsoft Store ได้ โปรดลงชื่อเข้าใช้ด้วยบัญชี Microsoft ที่เป็นเจ้าของเกมอีกครั้ง แล้วลองใหม่",
     "ERR_AUTH_TIMEOUT": "หมดเวลาลงชื่อเข้าใช้ โปรดลองอีกครั้ง",
@@ -1377,10 +1383,11 @@
     "ERR_UWP_NOT_REGISTERED": "ชุดติดตั้งเกมนี้ยังไม่ได้ลงทะเบียนกับ Windows โปรดเลือกลงทะเบียนก่อน แล้วเปิดเกมหลังลงทะเบียนสำเร็จ",
     "ERR_UWP_PREPARE": "ไม่สามารถเตรียมชุดติดตั้งเกมนี้สำหรับลงทะเบียนกับ Windows ได้ ตรวจสอบสิทธิ์โฟลเดอร์ชุดติดตั้งเกมแล้วลองอีกครั้ง",
     "ERR_PKG_INVALID_GITHUB_PROXY": "ป้อน URL HTTP(S) ที่ถูกต้อง",
-    "ERR_UNSUPPORTED_FILE": "ไม่รองรับไฟล์หรือโฟลเดอร์นี้ นำเข้า .mcworld, .mcpack, .mcaddon, .mcmod, .zip, .toml, .dll หรือโฟลเดอร์",
+    "ERR_UNSUPPORTED_FILE": "ไม่รองรับไฟล์หรือโฟลเดอร์นี้ นำเข้า .mcworld, .mcpack, .mcaddon, .mcmod, .mcmodpack, .zip, .toml, .dll หรือโฟลเดอร์",
+    "ERR_NOT_A_MODPACK": "ไม่ใช่ม็อดแพ็ก ไฟล์ .mcmodpack ต้องเป็นไฟล์ ZIP ที่ lip.toml ขึ้นกับ \"@modpack\" และเกม (github.com/LiteLDev/minecraft)",
     "ERR_FILE_NOT_FOUND": "ไม่พบไฟล์หรือโฟลเดอร์",
     "ERR_ARKE_GAME_UNSUPPORTED": "Arke ไม่มีเวอร์ชันสำหรับเวอร์ชันเกมของอินสแตนซ์นี้",
-    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke ต้องใช้ LeviLamina เวอร์ชันอื่นที่ต่างจากอินสแตนซ์นี้ ให้ติดตั้ง Arke จากหน้าของมันในตลาดก่อน แล้วจึงติดตั้งแพ็กเชดเดอร์",
+    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke ต้องใช้ LeviLamina เวอร์ชันอื่นที่ต่างจากอินสแตนซ์นี้ ให้ติดตั้ง Arke จากหน้าของมันใน LeviMC ก่อน แล้วจึงติดตั้งแพ็กเชดเดอร์",
     "ERR_PKG_INDEX_UNAVAILABLE": "ไม่สามารถเชื่อมต่อแคตตาล็อกม็อด (levimc.org)",
     "ERR_MODCFG_PATH": "ไม่สามารถเปิดไฟล์กำหนดค่านี้ได้",
     "ERR_MODCFG_READ": "ไม่สามารถอ่านไฟล์กำหนดค่าได้",
@@ -1393,9 +1400,13 @@
     "ERR_MODPACK_OUTPUT": "บันทึกม็อดแพ็กไปยังตำแหน่งนั้นไม่ได้",
     "ERR_MODPACK_READ": "อ่านม็อดแพ็กไม่ได้: ไม่มี lip.toml ที่ถูกต้อง",
     "ERR_MODPACK_NO_CLIENT_ENTRY": "แพ็กเกจนี้ไม่มีอะไรสำหรับไคลเอนต์ Minecraft",
-    "ERR_MODPACK_NO_LEVILAMINA": "ม็อดแพ็กนี้ไม่ได้ระบุ LeviLamina ที่ต้องใช้",
+    "ERR_MODPACK_NO_GAME_DEPENDENCY": "ม็อดแพ็กนี้ไม่ได้ระบุ Minecraft หรือ LeviLamina ที่ต้องใช้",
     "ERR_MODPACK_LOADER_DB": "โหลดรายการเวอร์ชัน LeviLamina ไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
-    "ERR_MODPACK_NO_GAME": "ไม่มี Minecraft เวอร์ชันที่เผยแพร่แล้วที่รัน LeviLamina ที่ม็อดแพ็กนี้ต้องใช้"
+    "ERR_MODPACK_NO_GAME": "ไม่มี Minecraft เวอร์ชันที่เผยแพร่แล้วที่ตรงตามที่ม็อดแพ็กนี้ต้องการ",
+    "ERR_MODPACK_NO_GAME_VERSION": "ไม่ทราบเวอร์ชันเกมของอินสแตนซ์นี้ หรือไม่ใช่เวอร์ชันแบบ 1.21.130 จึงส่งออกเป็นม็อดแพ็กไม่ได้",
+    "ERR_OPTIONS_NOT_FOUND": "ผู้เล่นนี้ยังไม่มี options.txt โปรดเริ่มเกมด้วยผู้เล่นนี้ก่อน",
+    "ERR_OPTIONS_INVALID": "คีย์ต้องไม่มี ':' และค่าต้องไม่มีการขึ้นบรรทัดใหม่",
+    "ERR_OPTIONS_NO_PLAYER": "อินสแตนซ์นี้ยังไม่มีโปรไฟล์ผู้เล่น โปรดเริ่มเกมและลงชื่อเข้าใช้ก่อน"
   },
   "filemanager": {
     "sort": {
@@ -1515,7 +1526,7 @@
     "decline": "ปฏิเสธและออก"
   },
   "contentdownload": {
-    "title": "ตลาดทรัพยากร"
+    "title": "ศูนย์รวมทรัพยากร"
   },
   "curseforge": {
     "title": "CurseForge",
@@ -1655,18 +1666,19 @@
       "released_on": "เผยแพร่เมื่อ {{date}}",
       "no_client_variant": "ม็อดนี้ไม่มีรูปแบบย่อยสำหรับไคลเอนต์บน {{platform}} จึงไม่สามารถติดตั้งผ่าน LeviLauncher ได้",
       "new_instance_hint": "เวอร์ชัน {{version}} ทำงานบน Minecraft {{gameVersion}} กับ LeviLamina {{llVersion}} อินสแตนซ์ใหม่ของเกมเวอร์ชันนั้นสามารถรันได้",
+      "new_instance_hint_game": "เวอร์ชัน {{version}} ทำงานบน Minecraft {{gameVersion}} อินสแตนซ์ใหม่ของเกมเวอร์ชันนั้นสามารถรันได้",
       "new_instance_button": "อินสแตนซ์ใหม่สำหรับ Minecraft {{gameVersion}}"
     },
     "guide": {
       "open_button": "คู่มือนักพัฒนา",
-      "title": "คู่มือนักพัฒนาตลาดทรัพยากร",
-      "description": "หากต้องการให้ม็อดของคุณปรากฏในตลาดทรัพยากรของ LeviLauncher ให้เผยแพร่พร้อมไฟล์ lip.toml ตามที่อธิบายในเอกสาร",
+      "title": "คู่มือนักพัฒนา LeviMC",
+      "description": "หากต้องการให้ม็อดของคุณปรากฏใน LeviMC ของ LeviLauncher ให้เผยแพร่พร้อมไฟล์ lip.toml ตามที่อธิบายในเอกสาร",
       "manifest_hint": "LeviLauncher จะแสดงม็อดเมื่อ lip.toml ของเวอร์ชันล่าสุดมีรายการที่กำหนด side = \"client\" และ platform = \"win-x64\" และจะติดตั้งรูปแบบย่อยที่เลือกตามลำดับ: \"client\" ก่อน จากนั้นเป็นรูปแบบย่อยเริ่มต้น \"\" แล้วจึงเป็นตัวอื่นตามชื่อ",
       "variant_hint": "เพิ่มหนึ่งรายการสำหรับแต่ละฝั่งและแพลตฟอร์มที่ม็อดรองรับ เช่น รายการ [[variants.\"\"]] ที่มี side = \"client\" และ platform = \"win-x64\" ถัดจากรายการของเซิร์ฟเวอร์ เมื่อใส่แท็กแนะนำ เช่น \"library\" หรือ \"economy\" ใน [info] tags ม็อดจะแสดงใต้ตัวกรองเหล่านั้น",
       "docs_button": "ดูข้อกำหนดฉบับเต็ม",
       "close_button": "ปิด"
     },
-    "title": "ตลาดทรัพยากร",
+    "title": "LeviMC",
     "sort_options": {
       "relevance": "ความเกี่ยวข้อง",
       "popularity": "ความนิยม",
@@ -1696,7 +1708,9 @@
     },
     "category": {
       "mod": "ม็อด",
-      "modpack": "ม็อดแพ็ก"
+      "modpack": "ม็อดแพ็ก",
+      "addon": "แอดออน",
+      "world": "โลก"
     },
     "tags": {
       "adventure": "เนื้อหาและการผจญภัย",
@@ -2638,7 +2652,7 @@
         "title": "GitHub (LeviLamina และม็อด)"
       },
       "ep_levimc": {
-        "title": "levimc.org (ตลาดทรัพยากร)"
+        "title": "levimc.org"
       },
       "ep_github_proxy": {
         "title": "พร็อกซี GitHub ({{proxy}})",
@@ -2704,23 +2718,24 @@
     "retry_in_game": "กลับไปที่เกมแล้วเลือกลงชื่อเข้าใช้อีกครั้ง"
   },
   "deeplink": {
-    "dialog_notice": "ลิงก์ levilauncher:// จากเว็บไซต์หรือแอปอื่นขอติดตั้งม็อดนี้ จะยังไม่มีการติดตั้งใด ๆ จนกว่าคุณจะเลือกชุดติดตั้งเกมและยืนยัน",
+    "dialog_notice": "ลิงก์ levimc:// จากเว็บไซต์หรือแอปอื่นขอติดตั้งม็อดนี้ จะยังไม่มีการติดตั้งใด ๆ จนกว่าคุณจะเลือกชุดติดตั้งเกมและยืนยัน",
     "mod_label": "ม็อด",
     "compatible_only": "แสดงเฉพาะชุดติดตั้งเกมที่เวอร์ชันเกมรองรับม็อดนี้",
     "no_compatible_instance": "ไม่มีชุดติดตั้งเกมใดที่ใช้เวอร์ชันเกมที่ม็อดนี้รองรับ จึงแสดงชุดติดตั้งเกมทั้งหมด",
-    "not_in_catalog": "ลิงก์ขอ {{id}} ซึ่งไม่อยู่ในตลาดทรัพยากรหรือไม่สามารถค้นหาได้ ไม่มีการติดตั้งใด ๆ",
+    "not_in_catalog": "ลิงก์ขอ {{id}} ซึ่งไม่อยู่ใน LeviMC หรือไม่สามารถค้นหาได้ ไม่มีการติดตั้งใด ๆ",
     "load_failed": "ลิงก์ขอ {{id}} ไม่มีการติดตั้งใด ๆ",
     "version_unavailable": "ลิงก์ขอ {{name}} เวอร์ชัน {{version}} ซึ่งไม่มีบิลด์สำหรับ {{platform}} ไม่มีการติดตั้งใด ๆ โปรดเลือกเวอร์ชันด้านล่างแทน",
     "variant_unavailable": "ลิงก์ขอ {{name}} รูปแบบย่อย {{variant}} ซึ่งไม่มีบิลด์สำหรับ {{platform}} ไม่มีการติดตั้งใด ๆ",
     "no_installable_version": "{{name}} ไม่มีเวอร์ชันที่ติดตั้งบน {{platform}} ได้ ไม่มีการติดตั้งใด ๆ",
-    "no_instances": "ลิงก์ขอติดตั้งม็อด แต่ยังไม่มีชุดติดตั้งเกม โปรดสร้างชุดติดตั้งเกมแล้วเปิดลิงก์อีกครั้ง"
+    "no_instances": "ลิงก์ขอติดตั้งม็อด แต่ยังไม่มีชุดติดตั้งเกม โปรดสร้างชุดติดตั้งเกมแล้วเปิดลิงก์อีกครั้ง",
+    "server_needs_lip": "ลิงก์นี้ขอติดตั้ง {{name}} บนเซิร์ฟเวอร์ ซึ่งติดตั้งด้วย lip แต่ไม่พบ lip: ดาวน์โหลดจาก {{url}} แล้วเปิดลิงก์อีกครั้ง ยังไม่มีการติดตั้งใด ๆ"
   },
   "import": {
     "file_filter": "ไฟล์ที่นำเข้าได้",
     "choose_files": "เลือกไฟล์…",
     "choose_folders": "เลือกโฟลเดอร์…",
     "more_options": "ตัวเลือกการนำเข้าเพิ่มเติม",
-    "drop_hint": "ลากโลก แพ็ก แอดออน ม็อด (.mcworld .mcpack .mcaddon .mcmod .zip .toml .dll) หรือโฟลเดอร์มาวางเพื่อนำเข้า",
+    "drop_hint": "ลากโลก แพ็ก แอดออน ม็อด (.mcworld .mcpack .mcaddon .mcmod .mcmodpack .zip .toml .dll) หรือโฟลเดอร์มาวางเพื่อนำเข้า",
     "overwrite_body": "มีรายการที่ใช้ชื่อหรือ UUID เดียวกันติดตั้งอยู่แล้ว ต้องการเขียนทับหรือไม่?",
     "dll": {
       "title": "กรอกแมนิเฟสต์ของม็อด DLL",
@@ -2808,7 +2823,7 @@
       "description": "เลือกสิ่งที่จะแชร์ แพ็กเกจที่ติดตั้งจากภายนอกจะอ้างอิงด้วยเวอร์ชันที่แน่นอนและดาวน์โหลดตอนนำเข้า มีเพียงสิ่งที่หาจากที่อื่นไม่ได้เท่านั้นที่ถูกใส่ลงในไฟล์",
       "confirm": "ส่งออก…",
       "save_title": "บันทึกม็อดแพ็ก",
-      "zip_filter": "ม็อดแพ็ก (ZIP)",
+      "file_filter": "ม็อดแพ็ก (.mcmodpack)",
       "done": "บันทึกม็อดแพ็กไว้ที่ {{path}} แล้ว",
       "failed": "ส่งออกไม่สำเร็จ ({{code}})",
       "name": "ชื่อ",
@@ -2818,8 +2833,8 @@
       "id_invalid": "ใช้พาธโมดูล เช่น modpack.local/my-pack",
       "version_invalid": "ใช้เวอร์ชัน เช่น 1.0.0",
       "name_required": "กรอกชื่อ",
-      "kind_modpack": "ม็อดแพ็ก: การนำเข้าจะสร้างอินสแตนซ์ใหม่ที่มี LeviLamina {{leviLamina}} (สำหรับ Minecraft {{game}})",
-      "kind_content": "แพ็กเนื้อหา: ไม่มี LeviLamina จึงนำเข้าได้ในอินสแตนซ์เกมทุกเวอร์ชันที่เนื้อหาใช้งานได้",
+      "kind_modpack": "ม็อดแพ็กสำหรับ Minecraft {{game}} พร้อม LeviLamina {{leviLamina}}: การนำเข้าจะสร้างอินสแตนซ์ใหม่ด้วยสิ่งเหล่านี้",
+      "kind_modpack_no_loader": "ม็อดแพ็กสำหรับ Minecraft {{game}} ที่ไม่มี LeviLamina: การนำเข้าจะสร้างอินสแตนซ์ใหม่ของเวอร์ชันเกมนั้น",
       "game_differs": "อินสแตนซ์นี้ใช้ Minecraft {{game}} แต่ LeviLamina เวอร์ชันนี้จะติดตั้ง Minecraft {{setup}} ตอนนำเข้า",
       "player": "โลกของผู้เล่น",
       "contents": "เนื้อหา",
@@ -2830,9 +2845,10 @@
       "group": {
         "dependency": "การพึ่งพา",
         "config": "การตั้งค่าม็อด",
-        "mod": "ม็อดที่เพิ่มเอง",
+        "mod": "ม็อด",
         "localPackage": "แพ็กเกจในเครื่อง",
         "world": "โลก",
+        "addon": "แอดออน",
         "behaviorPack": "แพ็กพฤติกรรม",
         "resourcePack": "แพ็กทรัพยากร",
         "skinPack": "แพ็กสกิน"
@@ -2840,9 +2856,10 @@
       "group_hint": {
         "dependency": "ดาวน์โหลดตอนนำเข้าตามเวอร์ชันที่ติดตั้งไว้ที่นี่",
         "config": "การตั้งค่าของคุณ ใช้ทับค่าเริ่มต้นของม็อด",
-        "mod": "ใส่ลงในไฟล์ เพราะดาวน์โหลดจากที่อื่นไม่ได้",
+        "mod": "ใส่ลงในไฟล์เป็น .mcmod",
         "localPackage": "ใส่ลงในไฟล์ เพราะติดตั้งจากไฟล์ในเครื่อง",
         "world": "ใส่ลงในไฟล์เป็น .mcworld",
+        "addon": "ใส่ลงในไฟล์เป็น .mcaddon",
         "behaviorPack": "ใส่ลงในไฟล์เป็น .mcpack",
         "resourcePack": "ใส่ลงในไฟล์เป็น .mcpack",
         "skinPack": "ใส่ลงในไฟล์เป็น .mcpack"
@@ -2850,16 +2867,47 @@
     },
     "import": {
       "title": "นำเข้าม็อดแพ็ก",
-      "description": "ม็อดแพ็กนี้จะสร้างอินสแตนซ์ใหม่ด้วยเกมและ LeviLamina ที่สร้างมาเพื่อใช้ แล้วติดตั้งม็อด การตั้งค่า และเนื้อหา",
+      "description": "ม็อดแพ็กนี้จะสร้างอินสแตนซ์ใหม่ด้วยเกมที่สร้างมาเพื่อใช้ (และ LeviLamina หากต้องใช้) แล้วติดตั้งม็อด การตั้งค่า และเนื้อหา",
       "install_here": "ติดตั้งในอินสแตนซ์ปัจจุบัน",
       "create": "สร้างอินสแตนซ์",
       "download_and_create": "ดาวน์โหลดเกมแล้วสร้าง",
       "target": "Minecraft {{game}} พร้อม LeviLamina {{leviLamina}}",
+      "target_game": "Minecraft {{game}}",
+      "target_no_loader": "Minecraft {{game}} โดยไม่มี LeviLamina",
       "installer_ready": "ดาวน์โหลดตัวติดตั้งเกมไว้แล้วและจะนำมาใช้ซ้ำ",
       "installer_download": "จะดาวน์โหลดตัวติดตั้งเกมก่อน เมื่อเสร็จจะถามให้สร้างอินสแตนซ์",
       "installer_missing": "ไม่มีตัวติดตั้งให้ดาวน์โหลดสำหรับเกมเวอร์ชันนี้",
       "download_started": "กำลังดาวน์โหลด Minecraft {{version}} เมื่อเสร็จจะถามให้สร้างอินสแตนซ์",
       "failed": "นำเข้าม็อดแพ็กนี้ไม่ได้ ({{code}})"
     }
+  },
+  "packages": {
+    "hooks_confirm": {
+      "title": "Run the commands of these packages?",
+      "body": "These packages run commands on this computer when they are installed or uninstalled. Run them only if you trust the packages.",
+      "run": "Run commands",
+      "skip": "Skip commands",
+      "uninstall": "uninstall",
+      "hint": "Skipping installs the packages without their commands. You are asked again for commands that change. Settings → Packages turns hook commands off."
+    }
+  },
+  "playerOptions": {
+    "section_title": "ตัวเลือกเกม",
+    "section_body": "แก้ไข options.txt ของผู้เล่น: กราฟิก การควบคุม และการตั้งค่าอื่นที่เกมบันทึกแยกตามผู้เล่น",
+    "open": "แก้ไขตัวเลือก",
+    "title": "ตัวเลือกเกม (options.txt)",
+    "description": "ค่าจะถูกเขียนเมื่อบันทึก ปิดเกมก่อน มิฉะนั้นเกมจะเขียนทับเมื่อออก",
+    "player": "ผู้เล่น",
+    "search": "ค้นหาคีย์หรือค่า",
+    "empty": "ไม่มีตัวเลือก จะปรากฏหลังจากเริ่มเกมด้วยผู้เล่นนี้",
+    "key": "คีย์",
+    "value": "ค่า",
+    "add": "เพิ่มตัวเลือก",
+    "remove": "ลบ",
+    "save": "บันทึก",
+    "save_count": "บันทึก {{count}} การเปลี่ยนแปลง",
+    "saved": "บันทึกตัวเลือก {{count}} รายการแล้ว",
+    "failed": "ไม่สามารถอัปเดตตัวเลือกได้ ({{code}})",
+    "backup_hint": "ไฟล์ก่อนการบันทึกแต่ละครั้งจะเก็บไว้ข้างกันเป็น options.txt.backup"
   }
 }

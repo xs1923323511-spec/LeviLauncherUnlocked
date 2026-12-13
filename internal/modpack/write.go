@@ -18,15 +18,28 @@ import (
 	"github.com/liteldev/LeviLauncher/internal/pkgcore/pkgmodel"
 )
 
-// The layout of an exported archive: lip.toml at its root; worlds and packs
-// as .mcworld and .mcpack files under content/, each an asset whose src
-// names it; and every other file under files/ at its workspace-relative
-// path, placed by one "self" asset.
+// The layout of an exported archive, the one lip writes: lip.toml at its
+// root; worlds, packs, add-ons and mods as .mcworld, .mcpack, .mcaddon and
+// .mcmod files under content/mcworld/, content/mcpack/, content/mcaddon/ and
+// content/mcmod/, each an asset of its type whose src names it; the
+// configuration of mods under config/mcmod/<mod>/<path>, placed into mods/
+// and listed in preserve; and the files of local packages under files/ at
+// their workspace-relative path. One "self" asset places config/mcmod/ and
+// files/.
 const (
-	worldsPrefix = "content/worlds/"
-	packsPrefix  = "content/packs/"
+	worldsPrefix = "content/mcworld/"
+	packsPrefix  = "content/mcpack/"
+	addonsPrefix = "content/mcaddon/"
+	modsPrefix   = "content/mcmod/"
+	configPrefix = "config/mcmod/"
 	filesPrefix  = "files/"
 )
+
+// configArchivePath is where the configuration file rel
+// (mods/<mod>/<path>) goes in the archive: config/mcmod/<mod>/<path>.
+func configArchivePath(rel string) string {
+	return configPrefix + strings.TrimPrefix(rel, "mods/")
+}
 
 // Meta is what the exported package file says about the pack.
 type Meta struct {
@@ -39,6 +52,10 @@ type Meta struct {
 // ErrInvalidMeta is returned, wrapped, when the meta makes no valid package
 // file (e.g. an id that is not a Go module path).
 var ErrInvalidMeta = errors.New("invalid modpack metadata")
+
+// ErrNoGameVersion is returned when the plan has no game version for the
+// game dependency (Source.Game).
+var ErrNoGameVersion = errors.New("the game version of the instance is unknown")
 
 // Selection says which items of a plan to export; required items always are.
 type Selection func(id string) bool
@@ -76,11 +93,19 @@ func (p *Plan) chosen(sel Selection) []entry {
 			continue
 		}
 		e := entry{item: it}
+		base := filepath.Base(it.dir)
+		if it.dir == "" {
+			base = it.Name
+		}
 		switch it.Kind {
 		case KindWorld:
 			e.archive = unique(worldsPrefix, it.Name, ".mcworld")
 		case KindBehaviorPack, KindResourcePack, KindSkinPack:
-			e.archive = unique(packsPrefix, filepath.Base(it.dir), ".mcpack")
+			e.archive = unique(packsPrefix, base, ".mcpack")
+		case KindAddon:
+			e.archive = unique(addonsPrefix, base, ".mcaddon")
+		case KindMod:
+			e.archive = unique(modsPrefix, base, ".mcmod")
 		}
 		out = append(out, e)
 	}
@@ -89,17 +114,22 @@ func (p *Plan) chosen(sel Selection) []entry {
 
 // Manifest is the lip.toml of the export of the plan.
 func (p *Plan) Manifest(sel Selection, meta Meta, platform string) ([]byte, error) {
-	return manifest(p.chosen(sel), meta, platform, p.Modpack)
+	return manifest(p.chosen(sel), meta, platform, p.Game)
 }
 
-func manifest(chosen []entry, meta Meta, platform string, modpack bool) ([]byte, error) {
-	deps := doc.NewObject()
-	if modpack {
-		deps.Set(pkgmodel.ModpackKey, pkgmodel.ModpackRange)
+// manifest is the lip.toml of a modpack: one client entry that depends on
+// "@modpack", on the game version game (the game dependency) and on the
+// chosen dependencies.
+func manifest(chosen []entry, meta Meta, platform, game string) ([]byte, error) {
+	if strings.TrimSpace(game) == "" {
+		return nil, ErrNoGameVersion
 	}
+	deps := doc.NewObject()
+	deps.Set(pkgmodel.ModpackKey, pkgmodel.ModpackRange)
+	deps.Set(pkgmodel.MinecraftID, strings.TrimSpace(game))
 	var assets []any
 	var preserve []any
-	hasFiles := false
+	hasConfigs, hasFiles := false, false
 	for _, e := range chosen {
 		switch e.item.Kind {
 		case KindDependency:
@@ -108,31 +138,43 @@ func manifest(chosen []entry, meta Meta, platform string, modpack bool) ([]byte,
 			assets = append(assets, typedAsset("mcworld", e.archive))
 		case KindBehaviorPack, KindResourcePack, KindSkinPack:
 			assets = append(assets, typedAsset("mcpack", e.archive))
+		case KindAddon:
+			assets = append(assets, typedAsset("mcaddon", e.archive))
+		case KindMod:
+			assets = append(assets, typedAsset("mcmod", e.archive))
 		case KindConfig:
-			hasFiles = true
+			hasConfigs = true
 			for _, f := range e.item.Files {
 				preserve = append(preserve, escapeGlob(f))
 			}
-		case KindMod, KindLocalPackage:
+		case KindLocalPackage:
 			hasFiles = true
 		}
 	}
-	if hasFiles {
+	if hasConfigs || hasFiles {
+		var places []any
+		addPlace := func(src, dest string) {
+			place := doc.NewObject()
+			place.Set("src", src)
+			place.Set("dest", dest)
+			places = append(places, place)
+		}
+		if hasConfigs {
+			addPlace(configPrefix, "mods/")
+		}
+		if hasFiles {
+			addPlace(filesPrefix, "")
+		}
 		self := doc.NewObject()
 		self.Set("type", "self")
-		place := doc.NewObject()
-		place.Set("src", filesPrefix)
-		place.Set("dest", "")
-		self.Set("place", []any{place})
+		self.Set("place", places)
 		assets = append(assets, self)
 	}
 
 	e := doc.NewObject()
 	e.Set("side", pkgmodel.SideClient)
 	e.Set("platform", platform)
-	if deps.Len() > 0 {
-		e.Set("deps", deps)
-	}
+	e.Set("deps", deps)
 	if len(assets) > 0 {
 		e.Set("assets", assets)
 	}
@@ -223,7 +265,7 @@ type Progress func(done, total int64)
 // Write writes the export of the plan as a ZIP archive to out.
 func (p *Plan) Write(ctx context.Context, src Source, sel Selection, meta Meta, out io.Writer, progress Progress) error {
 	chosen := p.chosen(sel)
-	data, err := manifest(chosen, meta, src.Platform, p.Modpack)
+	data, err := manifest(chosen, meta, src.Platform, p.Game)
 	if err != nil {
 		return err
 	}
@@ -244,26 +286,29 @@ func (p *Plan) Write(ctx context.Context, src Source, sel Selection, meta Meta, 
 	written := map[string]bool{}
 	for _, e := range chosen {
 		switch e.item.Kind {
-		case KindWorld, KindBehaviorPack, KindResourcePack, KindSkinPack:
+		case KindWorld, KindBehaviorPack, KindResourcePack, KindSkinPack, KindAddon, KindMod:
 			// The inner archive is compressed; store it as it is.
 			inner, err := zw.CreateHeader(&zip.FileHeader{Name: e.archive, Method: zip.Store})
 			if err != nil {
 				return err
 			}
-			if err := zipDir(e.item.dir, inner, w); err != nil {
-				return err
+			if e.item.dir == "" {
+				// A content package: the asset it was made of.
+				err = copyEmbedded(e.item.archive, e.item.src, inner, w)
+			} else {
+				err = zipDir(e.item.dir, inner, w)
 			}
-		case KindMod:
-			err := walkFiles(e.item.dir, func(abs, rel string) error {
-				return addFile(zw, filesPrefix+"mods/"+filepath.Base(e.item.dir)+"/"+rel, abs, w, written)
-			})
 			if err != nil {
 				return err
 			}
 		case KindConfig, KindLocalPackage:
 			for _, rel := range e.item.Files {
 				abs := filepath.Join(src.InstanceDir, filepath.FromSlash(rel))
-				if err := addFile(zw, filesPrefix+rel, abs, w, written); err != nil {
+				name := filesPrefix + rel
+				if e.item.Kind == KindConfig {
+					name = configArchivePath(rel)
+				}
+				if err := addFile(zw, name, abs, w, written); err != nil {
 					return err
 				}
 			}
@@ -288,6 +333,28 @@ func addFile(zw *zip.Writer, name, abs string, w *progressWriter, written map[st
 	}
 	_, err = io.Copy(out, w.tee(in))
 	return err
+}
+
+// copyEmbedded copies the file src of the ZIP archive at path to out.
+func copyEmbedded(path, src string, out io.Writer, w *progressWriter) error {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return err
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != src {
+			continue
+		}
+		in, err := f.Open()
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		_, err = io.Copy(out, w.tee(in))
+		return err
+	}
+	return fmt.Errorf("%s has no file %s", path, src)
 }
 
 // zipDir writes the files of dir as a ZIP archive to out.

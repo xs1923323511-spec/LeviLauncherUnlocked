@@ -27,9 +27,9 @@
 
 本项目提供 **2 个发布渠道**，对应上游的两个版本线。两条线都包含游戏内授权解除模块，区别在**安装阶段的行为**和**稳定性**：
 
-| | 稳定版 v1.1.0 | 预发布版 v1.2.0-beta.6 |
+| | 稳定版 v1.1.0 | 预发布版 v1.2.0-beta.7 |
 | --- | --- | --- |
-| 基于上游 | v1.1.0 | v1.2.0-beta.6 |
+| 基于上游 | v1.1.0 | v1.2.0-beta.7 |
 | 安装阶段授权检查 | **已移除**（二改） | 上游已移除 |
 | 游戏内试用解除 | ✓ | ✓ |
 | 模组列表隐藏内部模块 | ✓ | ✓ |
@@ -41,7 +41,7 @@
 | 渠道 | Release |
 | --- | --- |
 | 稳定版 | [v1.1.0](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.1.0) |
-| 预发布版 | [v1.2.0-beta.6](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.2.0-beta.6) |
+| 预发布版 | [v1.2.0-beta.7](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.2.0-beta.7) |
 
 ---
 
@@ -82,7 +82,7 @@
 
 ## 预发布版 v1.2.0-beta.x
 
-基于上游**预发布**版本线（当前为 **v1.2.0-beta.6**）。
+基于上游**预发布**版本线（当前为 **v1.2.0-beta.7**）。
 
 ### 为什么要有预发布版
 
@@ -104,7 +104,7 @@
 
 ### 预发布版下载
 
-见 [Releases](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)。最新预发布版为 [v1.2.0-beta.6](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.2.0-beta.6)。
+见 [Releases](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases)。最新预发布版为 [v1.2.0-beta.7](https://github.com/xs1923323511-spec/LeviLauncherUnlocked/releases/tag/v1.2.0-beta.7)。
 
 ---
 

@@ -34,7 +34,7 @@ import (
 )
 
 var (
-	appVersion = "1.2.0-beta.6"
+	appVersion = "1.2.0-beta.7"
 	isBeta     = true
 )
 

@@ -149,7 +149,7 @@
       "launch_dependencies": "If GameInput, the Visual C++ Runtime, or Gaming Services are missing, LeviLauncher guides you through installing them before launch.",
       "mods_card": "The Mods card shows enabled mods for the current instance and opens the full Mods page in one click.",
       "content_counts_card": "The Content card shows world, resource pack, and behavior pack counts, and each row opens the matching page.",
-      "content_download_sources": "Use the download card to browse the Marketplace (LeviMC and CurseForge) without leaving the launcher.",
+      "content_download_sources": "Use the Resource Hub card to browse LeviMC and CurseForge without leaving the launcher.",
       "settings_personalize": "Settings lets you adjust theme, color, background, and other appearance options to match your setup.",
       "settings_storage_path": "You can change storage paths in Settings. Make sure the target directory is writable before moving content.",
       "download_mirror": "If downloads are slow, try switching mirrors or related network options in Settings.",
@@ -665,6 +665,10 @@
         "preset_custom": "Custom",
         "save_success": "GitHub proxy saved",
         "save_failed": "Failed to save the GitHub proxy"
+      },
+      "run_hooks": {
+        "title": "Run hook commands",
+        "desc": "Run the commands that packages run when they are installed or uninstalled (lip's run_hooks). New or changed commands are shown for you to confirm first."
       }
     },
     "mirror_source": {
@@ -1355,6 +1359,7 @@
     "ERR_PKG_VERSION_REQUIRED": "Package version is required",
     "ERR_PKG_LOCAL_NOT_FOUND": "Package file or folder not found.",
     "ERR_PKG_LOCAL_NOT_A_PACKAGE": "Not a LeviMC package (no lip.toml).",
+    "ERR_WORLD_EXISTS_SKIPPED": "World exists; skipped.",
     "ERR_PKG_INSTALL_FAILED": "Failed to install package",
     "ERR_PKG_UNINSTALL_FAILED": "Failed to uninstall package",
     "ERR_PKG_QUERY_FAILED": "Failed to query package state",
@@ -1382,6 +1387,7 @@
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_INSTALL_FAILED": "Some managed packages failed to install",
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_MISSING": "Some managed packages were not restored",
     "ERR_INSTANCE_BACKUP_RESTORE_PKG_VERSION_MISMATCH": "Some managed package versions do not match the backup",
+    "ERR_INSTANCE_BACKUP_RESTORE_CONFIG_MOD_MISSING": "Some mod configurations were not restored because their mods are not installed",
     "ERR_AUTH_FAILED": "Microsoft sign-in or authorization failed. Check your connection and retry.",
     "ERR_AUTH_BROWSER_STORE_UNAVAILABLE": "Microsoft Store installation authorization is unavailable. Sign in again with the Microsoft account that owns the game, then retry.",
     "ERR_AUTH_TIMEOUT": "Sign-in timed out. Please try again.",
@@ -1441,10 +1447,11 @@
     "ERR_UPGRADE_INSTALLER_NOT_SPECIFIED": "No installer was selected.",
     "ERR_UWP_DELTA_UNAVAILABLE": "This version can't be upgraded by downloading only changes (the server or package does not support it). Download the full package instead.",
     "ERR_UWP_DELTA_DOWNLOAD": "Downloading the changed blocks failed. Check your connection and try again; the instance was not changed.",
-    "ERR_UNSUPPORTED_FILE": "Unsupported file or folder. Import .mcworld, .mcpack, .mcaddon, .mcmod, .zip, .toml, .dll or a folder.",
+    "ERR_UNSUPPORTED_FILE": "Unsupported file or folder. Import .mcworld, .mcpack, .mcaddon, .mcmod, .mcmodpack, .zip, .toml, .dll or a folder.",
+    "ERR_NOT_A_MODPACK": "Not a modpack. A .mcmodpack file must be a ZIP archive whose lip.toml depends on \"@modpack\" and on the game (github.com/LiteLDev/minecraft).",
     "ERR_FILE_NOT_FOUND": "File or folder not found.",
     "ERR_ARKE_GAME_UNSUPPORTED": "Arke has no version for this instance's game version.",
-    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke needs another LeviLamina version than this instance has. Install Arke from its page in the Marketplace first, then install the shader pack.",
+    "ERR_ARKE_NEEDS_LL_CHANGE": "Arke needs another LeviLamina version than this instance has. Install Arke from its page on LeviMC first, then install the shader pack.",
     "ERR_PKG_INDEX_UNAVAILABLE": "Cannot reach the mod catalogue (levimc.org).",
     "ERR_MODCFG_PATH": "Cannot open this configuration file.",
     "ERR_MODCFG_READ": "Cannot read the configuration file.",
@@ -1457,9 +1464,13 @@
     "ERR_MODPACK_OUTPUT": "Cannot save the modpack to that location.",
     "ERR_MODPACK_READ": "Cannot read the modpack: it has no valid lip.toml.",
     "ERR_MODPACK_NO_CLIENT_ENTRY": "This package has nothing for the Minecraft client.",
-    "ERR_MODPACK_NO_LEVILAMINA": "This modpack does not say which LeviLamina it needs.",
+    "ERR_MODPACK_NO_GAME_DEPENDENCY": "This modpack does not say which Minecraft or LeviLamina it needs.",
     "ERR_MODPACK_LOADER_DB": "Cannot load the LeviLamina version list. Check your connection and try again.",
-    "ERR_MODPACK_NO_GAME": "No released Minecraft version runs the LeviLamina this modpack needs."
+    "ERR_MODPACK_NO_GAME": "No released Minecraft version satisfies what this modpack needs.",
+    "ERR_MODPACK_NO_GAME_VERSION": "This instance's game version is unknown or is not a version such as 1.21.130, so it cannot be exported as a modpack.",
+    "ERR_OPTIONS_NOT_FOUND": "This player has no options.txt yet. Start the game with this player first.",
+    "ERR_OPTIONS_INVALID": "A key cannot contain ':' and no value can contain a line break.",
+    "ERR_OPTIONS_NO_PLAYER": "This instance has no player profiles yet. Start the game and sign in first."
   },
   "filemanager": {
     "sort": {
@@ -1579,7 +1590,7 @@
     "decline": "Decline and Exit"
   },
   "contentdownload": {
-    "title": "Marketplace"
+    "title": "Resource Hub"
   },
   "curseforge": {
     "title": "CurseForge",
@@ -1719,18 +1730,19 @@
       "released_on": "Released {{date}}",
       "no_client_variant": "This mod has no variant for the client on {{platform}}, so LeviLauncher cannot install it.",
       "new_instance_hint": "Version {{version}} runs on Minecraft {{gameVersion}} with LeviLamina {{llVersion}}. A new instance of that game can run it.",
+      "new_instance_hint_game": "Version {{version}} runs on Minecraft {{gameVersion}}. A new instance of that game can run it.",
       "new_instance_button": "New instance for Minecraft {{gameVersion}}"
     },
     "guide": {
       "open_button": "Developer Guide",
-      "title": "Marketplace Developer Guide",
-      "description": "If you want your mod to appear in LeviLauncher's Marketplace, publish it with a lip.toml as described in the documentation.",
+      "title": "LeviMC Developer Guide",
+      "description": "If you want your mod to appear on LeviMC in LeviLauncher, publish it with a lip.toml as described in the documentation.",
       "manifest_hint": "LeviLauncher lists a mod when the lip.toml of its latest version has an entry with side = \"client\" and platform = \"win-x64\", and installs the variant chosen for them: \"client\" first, then the default variant \"\", then the others by name.",
       "variant_hint": "Add one entry for each side and platform the mod supports, e.g. a [[variants.\"\"]] entry with side = \"client\" and platform = \"win-x64\" next to the server's entry. With recommended tags such as \"library\" or \"economy\" in [info] tags, the mod shows up under those filters.",
       "docs_button": "View Full Spec",
       "close_button": "Close"
     },
-    "title": "Marketplace",
+    "title": "LeviMC",
     "sort_options": {
       "relevance": "Relevance",
       "popularity": "Popularity",
@@ -1760,7 +1772,9 @@
     },
     "category": {
       "mod": "Mods",
-      "modpack": "Modpacks"
+      "modpack": "Modpacks",
+      "addon": "Add-ons",
+      "world": "Worlds"
     },
     "tags": {
       "adventure": "Adventure",
@@ -2703,7 +2717,7 @@
         "title": "GitHub (LeviLamina and mods)"
       },
       "ep_levimc": {
-        "title": "levimc.org (Marketplace)"
+        "title": "levimc.org"
       },
       "ep_github_proxy": {
         "title": "GitHub proxy ({{proxy}})",
@@ -2769,23 +2783,24 @@
     "retry_in_game": "Return to the game and choose sign-in again."
   },
   "deeplink": {
-    "dialog_notice": "A levilauncher:// link, from a website or another app, asked to install this mod. Nothing is installed until you pick an instance and confirm.",
+    "dialog_notice": "A levimc:// link, from a website or another app, asked to install this mod. Nothing is installed until you pick an instance and confirm.",
     "mod_label": "Mod",
     "compatible_only": "Only instances whose game version this mod supports are listed.",
     "no_compatible_instance": "None of your instances runs a game version this mod supports, so all of them are listed.",
-    "not_in_catalog": "The link asks for {{id}}, which is not in the Marketplace or could not be looked up. Nothing was installed.",
+    "not_in_catalog": "The link asks for {{id}}, which is not on LeviMC or could not be looked up. Nothing was installed.",
     "load_failed": "The link asked for {{id}}. Nothing was installed.",
     "version_unavailable": "The link asks for version {{version}} of {{name}}, which has no build for {{platform}}. Nothing was installed; pick a version below instead.",
     "variant_unavailable": "The link asks for the {{variant}} variant of {{name}}, which has no build for {{platform}}. Nothing was installed.",
     "no_installable_version": "{{name}} has no version that can be installed on {{platform}}. Nothing was installed.",
-    "no_instances": "The link asks to install a mod, but there is no instance yet. Create one, then open the link again."
+    "no_instances": "The link asks to install a mod, but there is no instance yet. Create one, then open the link again.",
+    "server_needs_lip": "The link asks to install {{name}} on a server. Servers are set up with lip, which is not installed: get it from {{url}}, then open the link again. Nothing was installed."
   },
   "import": {
     "file_filter": "Importable files",
     "choose_files": "Choose files…",
     "choose_folders": "Choose folders…",
     "more_options": "More import options",
-    "drop_hint": "Drop worlds, packs, add-ons, mods (.mcworld .mcpack .mcaddon .mcmod .zip .toml .dll) or folders to import",
+    "drop_hint": "Drop worlds, packs, add-ons, mods (.mcworld .mcpack .mcaddon .mcmod .mcmodpack .zip .toml .dll) or folders to import",
     "overwrite_body": "Something with the same name or UUID is already installed. Overwrite it?",
     "dll": {
       "title": "Fill in the DLL mod manifest",
@@ -2873,7 +2888,7 @@
       "description": "Choose what to share. Packages installed from outside are referenced by exact version and downloaded on import; only what exists nowhere else is put into the file.",
       "confirm": "Export…",
       "save_title": "Save modpack",
-      "zip_filter": "Modpack (ZIP)",
+      "file_filter": "Modpack (.mcmodpack)",
       "done": "Modpack saved to {{path}}",
       "failed": "Export failed ({{code}})",
       "name": "Name",
@@ -2883,8 +2898,8 @@
       "id_invalid": "Use a module path such as modpack.local/my-pack",
       "version_invalid": "Use a version such as 1.0.0",
       "name_required": "Enter a name",
-      "kind_modpack": "Modpack: importing it creates a new instance with LeviLamina {{leviLamina}} (built on Minecraft {{game}}).",
-      "kind_content": "Content pack: without LeviLamina it can be imported into an instance of any game version where the content works.",
+      "kind_modpack": "Modpack for Minecraft {{game}} with LeviLamina {{leviLamina}}: importing it creates a new instance with them.",
+      "kind_modpack_no_loader": "Modpack for Minecraft {{game}} without LeviLamina: importing it creates a new instance of that game version.",
       "game_differs": "This instance runs Minecraft {{game}}, but LeviLamina of this version sets up Minecraft {{setup}} on import.",
       "player": "Worlds of player",
       "contents": "Contents",
@@ -2895,9 +2910,10 @@
       "group": {
         "dependency": "Dependencies",
         "config": "Mod configuration",
-        "mod": "Mods added by hand",
+        "mod": "Mods",
         "localPackage": "Local packages",
         "world": "Worlds",
+        "addon": "Add-ons",
         "behaviorPack": "Behavior packs",
         "resourcePack": "Resource packs",
         "skinPack": "Skin packs"
@@ -2905,9 +2921,10 @@
       "group_hint": {
         "dependency": "Downloaded on import at the exact version installed here.",
         "config": "Your settings, applied over the mods' defaults.",
-        "mod": "Put into the file, as nobody can download them.",
+        "mod": "Put into the file as .mcmod.",
         "localPackage": "Put into the file, as they were installed from local files.",
         "world": "Put into the file as .mcworld.",
+        "addon": "Put into the file as .mcaddon.",
         "behaviorPack": "Put into the file as .mcpack.",
         "resourcePack": "Put into the file as .mcpack.",
         "skinPack": "Put into the file as .mcpack."
@@ -2915,16 +2932,47 @@
     },
     "import": {
       "title": "Import modpack",
-      "description": "This modpack sets up a new instance with the game and LeviLamina it was made for, then installs its mods, configuration and content.",
+      "description": "This modpack sets up a new instance with the game it was made for, and LeviLamina if it needs it, then installs its mods, configuration and content.",
       "install_here": "Install into current instance",
       "create": "Create instance",
       "download_and_create": "Download game and create",
       "target": "Minecraft {{game}} with LeviLamina {{leviLamina}}",
+      "target_game": "Minecraft {{game}}",
+      "target_no_loader": "Minecraft {{game}}, without LeviLamina",
       "installer_ready": "The game installer is already downloaded and will be reused.",
       "installer_download": "The game installer will be downloaded first; you'll be asked to create the instance when it finishes.",
       "installer_missing": "No installer for this game version is available to download.",
       "download_started": "Downloading Minecraft {{version}}. You'll be asked to create the instance when it finishes.",
       "failed": "Cannot import this modpack ({{code}})"
     }
+  },
+  "packages": {
+    "hooks_confirm": {
+      "title": "Run the commands of these packages?",
+      "body": "These packages run commands on this computer when they are installed or uninstalled. Run them only if you trust the packages.",
+      "run": "Run commands",
+      "skip": "Skip commands",
+      "uninstall": "uninstall",
+      "hint": "Skipping installs the packages without their commands. You are asked again for commands that change. Settings → Packages turns hook commands off."
+    }
+  },
+  "playerOptions": {
+    "section_title": "Game options",
+    "section_body": "Edit a player's options.txt: graphics, controls and other settings the game keeps per player.",
+    "open": "Edit options",
+    "title": "Game options (options.txt)",
+    "description": "Values are written when you save; close the game first, or it overwrites them when it exits.",
+    "player": "Player",
+    "search": "Search keys or values",
+    "empty": "No options. They appear after the game has been started with this player.",
+    "key": "Key",
+    "value": "Value",
+    "add": "Add option",
+    "remove": "Remove",
+    "save": "Save",
+    "save_count": "Save {{count}} changes",
+    "saved": "Saved {{count}} options",
+    "failed": "Could not update the options ({{code}})",
+    "backup_hint": "The file before each save is kept as options.txt.backup next to it."
   }
 }

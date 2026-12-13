@@ -89,8 +89,11 @@ type Package struct {
 	Order int `json:"-"`
 	// Modpack is whether the latest version is a modpack: an entry of it
 	// has the virtual dependency "@modpack" (the catalogue index's
-	// mods[].modpack). Its category is CategoryModpack, else CategoryMod.
+	// mods[].modpack).
 	Modpack bool `json:"modpack,omitempty"`
+	// Kinds are its categories (CategoriesOf): what the latest version
+	// installs, as the catalogue's "kinds" say.
+	Kinds []string `json:"kinds"`
 }
 
 // Variant is a variant of a package that has an entry for TargetSide and
@@ -116,6 +119,20 @@ type File struct {
 	Dependencies      map[string]string `json:"dependencies"`
 	LLRanges          []string          `json:"llRanges"`
 	OtherDependencies map[string]string `json:"otherDependencies"`
+	// GameRanges are the ranges of its dependencies on the client game
+	// (pkgmodel.MinecraftID), a virtual package the game of the instance
+	// satisfies (lip-package(7), "The client game"). They are neither in
+	// LLRanges nor in OtherDependencies.
+	GameRanges []string `json:"gameRanges"`
+	// Games are the client game versions (a.b.c) the catalogue says the
+	// version runs on (DetailVersion.Games); when present they decide the
+	// game's compatibility instead of GameRanges and the LeviLamina
+	// database. Nil when the catalogue gives none.
+	Games []string `json:"games,omitempty"`
+	// Inherited is true when LLRanges and GameRanges come from the
+	// dependencies of the version (inheritRanges), which itself declares
+	// neither.
+	Inherited bool `json:"inherited,omitempty"`
 	// Modpack is whether an entry of the version has the virtual dependency
 	// "@modpack": the version is a modpack (lip.toml(5), "Keys").
 	Modpack bool `json:"modpack,omitempty"`
@@ -197,6 +214,10 @@ type Detail struct {
 	GameVersions []string        `json:"gameVersions,omitempty"`
 	Tags         []string        `json:"tags,omitempty"`
 	Versions     []DetailVersion `json:"versions"`
+	// Kinds are what the latest version installs (the catalogue's v5
+	// "kinds"): ["modpack"] alone, else any of mod, addon and world. A
+	// document without them has none.
+	Kinds []string `json:"kinds,omitempty"`
 	// Latest names the version the catalogue offers (its deps describe it).
 	Latest *DetailLatest `json:"latest,omitempty"`
 	// Dependencies names every dependency as the catalogue does, by
@@ -212,6 +233,10 @@ type Detail struct {
 	// rank among the mods of the catalogue index (IndexStats); nil when the
 	// index was not read with the detail (FetchDetail).
 	CatalogStats *IndexStats `json:"catalogStats,omitempty"`
+	// Games are the game versions (a.b.c, newest first) the mod runs on, per
+	// side, as the catalogue works them out along dependencies; nil when the
+	// catalogue gives none.
+	Games *SideGames `json:"games,omitempty"`
 	// CatalogDeps is not in the document either: the catalogue's deps as
 	// UnmarshalJSON works them out from the document's order (see
 	// catalogDeps), kept by the Cache.
@@ -227,6 +252,17 @@ type DetailVersion struct {
 	Format int `json:"format,omitempty"`
 	// Variants maps a variant name ("" is the default) to its entries.
 	Variants map[string][]Entry `json:"variants"`
+	// Games are the game versions (a.b.c) the version runs on, per side, as
+	// the catalogue works them out from its dependencies on the game, on
+	// LeviLamina and on other mods; nil when the catalogue gives none.
+	Games *SideGames `json:"games,omitempty"`
+}
+
+// SideGames are the catalogue's "games": game versions (major.minor.patch)
+// per side, newest first; a side the catalogue does not know is absent.
+type SideGames struct {
+	Server []string `json:"server,omitempty"`
+	Client []string `json:"client,omitempty"`
 }
 
 // Entry is an entry of a variant: where it runs and what it depends on.
@@ -238,10 +274,15 @@ type Entry struct {
 	Deps map[string]string `json:"deps"`
 	// Modpack is whether "deps" has the virtual dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
+	// Game is the range of the game dependency (pkgmodel.MinecraftID, or
+	// pkgmodel.BDSID of a server entry), which
+	// is not in Deps: it names the game of the instance, no package.
+	Game string `json:"game,omitempty"`
 }
 
-// UnmarshalJSON decodes an entry, taking the virtual dependencies out of
-// Deps: "@modpack" sets Modpack.
+// UnmarshalJSON decodes an entry, taking the virtual dependencies and the
+// game dependency out of Deps: "@modpack" sets Modpack and
+// pkgmodel.MinecraftID sets Game.
 func (e *Entry) UnmarshalJSON(b []byte) error {
 	type plain Entry
 	var p plain
@@ -249,11 +290,22 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*e = Entry(p)
-	for k := range e.Deps {
-		if pkgmodel.IsVirtualDependency(k) {
+	// A name without a path prefix is github.com/LiteLDev/<name>.
+	for k, v := range e.Deps {
+		if full := pkgmodel.ExpandBare(k); full != k {
+			delete(e.Deps, k)
+			e.Deps[full] = v
+		}
+	}
+	for k, v := range e.Deps {
+		switch {
+		case pkgmodel.IsVirtualDependency(k):
 			if k == pkgmodel.ModpackKey {
 				e.Modpack = true
 			}
+			delete(e.Deps, k)
+		case pkgmodel.IsGameDependency(k):
+			e.Game = v
 			delete(e.Deps, k)
 		}
 	}
@@ -411,13 +463,21 @@ func variantsOf(d *Detail, identifier, side, platform string) []Variant {
 			matched := false
 			// A pre-release is a version with a "-", whatever the flag says.
 			f := File{Version: version, Prerelease: !IsStable(version), Dependencies: map[string]string{}, LLRanges: []string{},
-				OtherDependencies: map[string]string{}}
+				GameRanges: []string{}, OtherDependencies: map[string]string{}}
+			if side == pkgmodel.SideClient && ver.Games != nil && len(ver.Games.Client) > 0 {
+				f.Games = append([]string{}, ver.Games.Client...)
+			}
 			for _, e := range ver.Variants[key] {
 				if e.Side != side || !strings.EqualFold(e.Platform, platform) {
 					continue
 				}
 				matched = true
 				f.Modpack = f.Modpack || e.Modpack
+				// The game dependency is Game, not one of Deps (UnmarshalJSON);
+				// that of a client entry is the client game.
+				if g := strings.TrimSpace(e.Game); side == pkgmodel.SideClient && g != "" && !contains(f.GameRanges, g) {
+					f.GameRanges = append(f.GameRanges, g)
+				}
 				depKeys := make([]string, 0, len(e.Deps))
 				for k := range e.Deps {
 					depKeys = append(depKeys, k)
@@ -432,6 +492,12 @@ func variantsOf(d *Detail, identifier, side, platform string) []Variant {
 					if IsLeviLamina(nk) {
 						if !contains(f.LLRanges, rng) {
 							f.LLRanges = append(f.LLRanges, rng)
+						}
+						continue
+					}
+					if pkgmodel.IsClientGame(nk) {
+						if !contains(f.GameRanges, rng) {
+							f.GameRanges = append(f.GameRanges, rng)
 						}
 						continue
 					}
@@ -597,6 +663,7 @@ func ParsePackageFor(d *Detail, side, platform string) (*Package, bool) {
 		Variants:         variants,
 		Files:            preferred.Files,
 		Modpack:          latestIsModpack(d),
+		Kinds:            latestKinds(d),
 	}
 	p.SetStats(d.CatalogStats)
 	return p, true
@@ -703,6 +770,7 @@ func Build(details []*Detail) *Index {
 	for _, id := range relOrder {
 		idx.SelfVariants = append(idx.SelfVariants, *rel[id])
 	}
+	idx.inheritRanges()
 	sort.SliceStable(idx.SelfVariants, func(i, j int) bool {
 		a, b := idx.SelfVariants[i], idx.SelfVariants[j]
 		return localeCompare(firstNonEmpty(a.PackageName, a.Identifier), firstNonEmpty(b.PackageName, b.Identifier)) < 0

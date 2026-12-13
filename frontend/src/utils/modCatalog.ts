@@ -64,9 +64,16 @@ export interface ModCatalogEntry {
   order: number;
   /**
    * Whether the latest version is a modpack (an entry of it has `@modpack`):
-   * the index's `modpack: true`, absent otherwise. See {@link categoryOf}.
+   * the index's `modpack: true`, absent otherwise.
    */
   modpack: boolean;
+  /**
+   * What the latest version installs (the index's `kinds`): `["modpack"]`
+   * alone, else any of mod, addon and world, in {@link MOD_CATEGORIES}' order.
+   * An index without `kinds` gives `["modpack"]` or `["mod"]` by `modpack`.
+   * See {@link categoriesOf}.
+   */
+  kinds: ModCategory[];
 }
 
 /** An entry of a variant of a version. */
@@ -77,6 +84,8 @@ export interface PackageEntry {
   deps: Record<string, string>;
   /** Whether `deps` has the virtual dependency `@modpack`: the entry is that of a modpack. */
   modpack: boolean;
+  /** The range of its dependency on the client game (`github.com/LiteLDev/minecraft`), which is not in `deps`. */
+  game?: string;
 }
 
 /** A version of a mod's detail (`versions[]`, newest first). */
@@ -94,6 +103,12 @@ export interface PackageVersion {
    * legacy client variants folded ({@link foldLegacyClientVariants}).
    */
   variants: Record<string, PackageEntry[]>;
+  /**
+   * The client game versions (`major.minor.patch`, newest first) the
+   * catalogue says the version runs on, worked out along its dependencies
+   * (`games.client`); absent when the catalogue gives none.
+   */
+  clientGames?: string[];
 }
 
 /** A mod another one refers to. */
@@ -164,14 +179,27 @@ export const MODPACK_RANGE = "*";
 /** Whether a key of `deps` is a virtual dependency: it starts with `@` and names no package. */
 export const isVirtualDependency = (key: string): boolean => key.trim().startsWith("@");
 
-/** The dependencies of `deps`, without the virtual ones. */
+/** A key of `deps` without a path prefix ("bds", "LeviLamina#client") is `github.com/LiteLDev/<name>`. */
+export const expandBare = (key: string): string => {
+  const k = key.trim();
+  return /^[^/#@]+([#@]|$)/.test(k) ? `github.com/LiteLDev/${k}` : k;
+};
+
+/** Whether a key of `deps` is a game dependency (the client or the server), a virtual package never fetched. */
+export const isGameDependency = (key: string): boolean =>
+  /^github\.com\/liteldev\/(minecraft|bds)$/i.test(expandBare(key));
+
+/** A package id or identity as the user sees it: without `levimc.internal/`. Never a key to look a package up by. */
+export const displayPackageId = (id: string): string => (id || "").replace(/^levimc\.internal\//i, "");
+
+/** The dependencies of `deps`, written in full, without the virtual ones and the game dependencies. */
 const rangeMap = (value: unknown): Record<string, string> => {
   const out: Record<string, string> = {};
   if (!isRecord(value)) return out;
   for (const [key, range] of Object.entries(value)) {
-    const k = key.trim();
+    const k = expandBare(key);
     const r = str(range);
-    if (k && r && !isVirtualDependency(k)) out[k] = r;
+    if (k && r && !isVirtualDependency(k) && !isGameDependency(k)) out[k] = r;
   }
   return out;
 };
@@ -207,6 +235,7 @@ export function parseModCatalog(json: unknown): ModCatalogEntry[] {
       requiredBy: num(mod.requiredBy),
       order: out.length,
       modpack: mod.modpack === true,
+      kinds: kindsOf(mod.kinds, mod.modpack === true),
     });
   }
   // Ranked among the whole index, before the launcher's side and platform.
@@ -262,7 +291,15 @@ const parseEntry = (value: unknown): PackageEntry | null => {
   const platform = str(value.platform);
   if (!isSide(side) || !platform) return null;
   const modpack = isRecord(value.deps) && str(value.deps[MODPACK_KEY]) === MODPACK_RANGE;
-  return { side, platform, deps: rangeMap(value.deps), modpack };
+  // The game dependency of a client entry is no package: rangeMap leaves it
+  // out, and it is kept apart as the range of the client game.
+  let game = "";
+  if (isRecord(value.deps)) {
+    for (const [key, range] of Object.entries(value.deps)) {
+      if (isGameDependency(key) && isClientGameKey(expandBare(key))) game = str(range);
+    }
+  }
+  return { side, platform, deps: rangeMap(value.deps), modpack, ...(game ? { game } : {}) };
 };
 
 const parseVariants = (value: unknown): Record<string, PackageEntry[]> => {
@@ -307,6 +344,9 @@ export function parseCatalogModDetail(json: unknown): CatalogModDetail | null {
       ...(typeof v.format === "number" ? { format: v.format } : {}),
       info: { name: str(info.name), description: str(info.description), tags: strings(info.tags), logo: optStr(info.logo) },
       variants: parseVariants(v.variants),
+      ...(isRecord(v.games) && strings(v.games.client).length > 0
+        ? { clientGames: strings(v.games.client) }
+        : {}),
     });
   }
   for (const v of versions) v.variants = foldLegacyClientVariants(v);
@@ -440,6 +480,16 @@ export function splitDependency(key: string): { id: string; variant: string } {
 export const isLeviLaminaKey = (key: string): boolean =>
   splitDependency(key.trim()).id.toLowerCase() === LEVILAMINA_ID.toLowerCase();
 
+/**
+ * The client game (lip-package(7), "The client game"): a virtual package,
+ * never read from a repository, that the game of the instance satisfies.
+ */
+export const CLIENT_GAME_ID = "github.com/LiteLDev/minecraft";
+
+/** The dependency key names the client game (any variant or ref, any case). Mirrors pkgmodel.IsClientGame. */
+export const isClientGameKey = (key: string): boolean =>
+  splitDependency(key.trim()).id.split("@")[0].toLowerCase() === CLIENT_GAME_ID.toLowerCase();
+
 /** An entry runs on the side and the platform. */
 export const entryMatches = (entry: PackageEntry, side: ModSide, platform: string): boolean =>
   entry.side === side && entry.platform.toLowerCase() === platform.toLowerCase();
@@ -486,10 +536,14 @@ export interface PackageVariantFile {
   deps: Record<string, string>;
   /** The LeviLamina ranges of {@link deps}. */
   llRanges: string[];
+  /** The ranges of {@link deps} on the client game ({@link CLIENT_GAME_ID}). */
+  gameRanges: string[];
   /** The other dependencies. */
   otherDeps: Record<string, string>;
   /** Whether the version is a modpack: an entry has `@modpack`. */
   modpack: boolean;
+  /** The catalogue's client games of the version ({@link PackageVersion.clientGames}). */
+  games?: string[];
 }
 
 /** The versions (newest first, as the detail lists them) of a variant that has an entry for the side and platform. */
@@ -501,16 +555,21 @@ export function variantFiles(detail: Pick<CatalogModDetail, "versions">, variant
     const deps: Record<string, string> = {};
     const otherDeps: Record<string, string> = {};
     const llRanges: string[] = [];
+    const gameRanges: string[] = [];
     for (const e of entries) {
+      if (e.game && !gameRanges.includes(e.game)) gameRanges.push(e.game);
       for (const [key, range] of Object.entries(e.deps)) {
         deps[key] = range;
         if (isLeviLaminaKey(key)) {
           if (!llRanges.includes(range)) llRanges.push(range);
+        } else if (isClientGameKey(key)) {
+          if (!gameRanges.includes(range)) gameRanges.push(range);
         } else otherDeps[key] = range;
       }
     }
     const modpack = entries.some((e) => e.modpack);
-    out.push({ version: v.version, prerelease: v.prerelease, released: v.released, deps, llRanges, otherDeps, modpack });
+    out.push({ version: v.version, prerelease: v.prerelease, released: v.released, deps, llRanges, gameRanges, otherDeps, modpack,
+      ...(side === "client" && v.clientGames?.length ? { games: v.clientGames } : {}) });
   }
   return out;
 }
@@ -994,16 +1053,27 @@ export interface ModFacet {
 
 export const EMPTY_FACET: ModFacet = { inc: [], exc: [] };
 
-/** What a mod is: a modpack when its latest version is one, else a mod (the site's Category filter). */
-export type ModCategory = "mod" | "modpack";
+/**
+ * What a mod is (the site's Category filter): a modpack when its latest
+ * version is one, and then nothing else; otherwise any of a mod, an add-on
+ * (behavior or resource packs) and a world.
+ */
+export type ModCategory = "mod" | "modpack" | "addon" | "world";
 
 /** The categories, in the order the Category filter lists them. */
-export const MOD_CATEGORIES: readonly ModCategory[] = ["mod", "modpack"];
+export const MOD_CATEGORIES: readonly ModCategory[] = ["mod", "modpack", "addon", "world"];
 
 export const isModCategory = (value: string): value is ModCategory => (MOD_CATEGORIES as readonly string[]).includes(value);
 
-/** A mod's category: `modpack` when the index marks it one, else `mod`. */
-export const categoryOf = (entry: Pick<ModCatalogEntry, "modpack">): ModCategory => (entry.modpack ? "modpack" : "mod");
+/** The index's `kinds`: the known ones, each once, in {@link MOD_CATEGORIES}' order; without any, `modpack` or `mod`. */
+function kindsOf(value: unknown, modpack: boolean): ModCategory[] {
+  const kinds = Array.isArray(value) ? MOD_CATEGORIES.filter((c) => value.includes(c)) : [];
+  if (kinds.includes("modpack")) return ["modpack"];
+  return kinds.length ? kinds : [modpack ? "modpack" : "mod"];
+}
+
+/** A mod's categories: its kinds (a mod in each of them). */
+export const categoriesOf = (entry: Pick<ModCatalogEntry, "kinds">): readonly ModCategory[] => entry.kinds;
 
 /** Category filter values as the site's `category=` reads them: known ones in any case, each once, in {@link MOD_CATEGORIES}' order. */
 export function categoryValues(values: readonly string[]): ModCategory[] {
@@ -1131,7 +1201,7 @@ type Filters = Pick<PackageQueryState, "category" | "gv" | "side" | "platform" |
 export function matchesFilters(e: ModCatalogEntry, f: Filters): boolean {
   const facts = factsOf(e);
   return (
-    (!f.category.length || f.category.includes(categoryOf(e))) &&
+    (!f.category.length || categoriesOf(e).some((c) => f.category.includes(c))) &&
     (!f.gv.length || f.gv.some((v) => e.gameVersions.includes(v))) &&
     (!f.side.length || f.side.some((s) => e.side.includes(s))) &&
     (!f.platform.length || f.platform.some((p) => facts.platform.has(p.toLowerCase()))) &&
@@ -1174,7 +1244,7 @@ export interface LicenseOption {
 }
 
 export interface ModFacetOptions {
-  /** Always both, in {@link MOD_CATEGORIES}' order. */
+  /** Always every one, in {@link MOD_CATEGORIES}' order. */
   category: ModCategory[];
   /** Newest first. */
   gv: string[];

@@ -420,11 +420,16 @@ type ModpackImportInfo struct {
 	Version     string `json:"version"`
 	Description string `json:"description,omitempty"`
 	// Modpack is whether the package is a modpack; LeviLaminaRange is its
-	// range of LeviLamina.
+	// range of LeviLamina and GameRange the range of its game dependency, on
+	// the client game (pkgmodel.MinecraftID), "" for none. A modpack has at
+	// least one of them; a .mcmodpack has a game dependency.
 	Modpack         bool   `json:"modpack"`
 	LeviLaminaRange string `json:"leviLaminaRange,omitempty"`
+	GameRange       string `json:"gameRange,omitempty"`
 	// GameVersion and LeviLamina are what a new instance gets (the
-	// LeviLamina version database and the release GDK builds decide).
+	// LeviLamina version database and the release GDK builds decide);
+	// LeviLamina is "" for a modpack that does not depend on it, whose new
+	// instance gets no LeviLamina.
 	GameVersion string `json:"gameVersion,omitempty"`
 	LeviLamina  string `json:"leviLamina,omitempty"`
 	// InstallerPath is a downloaded installer of GameVersion, "" when there
@@ -441,12 +446,15 @@ type ModpackExportPlan struct {
 	Name        string         `json:"name"`
 	GameVersion string         `json:"gameVersion"`
 	Items       []modpack.Item `json:"items"`
-	// Modpack is whether the pack depends on LeviLamina (and so sets up a new
-	// instance when imported); LeviLamina is that version.
-	Modpack    bool   `json:"modpack"`
+	// Game is the version of the game dependency of the modpack: GameVersion
+	// as a SemVer version a.b.c. Every export is a modpack of its game.
+	Game string `json:"game"`
+	// LeviLamina is the version of LeviLamina the modpack depends on, ""
+	// when the instance has none.
 	LeviLamina string `json:"leviLamina,omitempty"`
-	// SetupGameVersion is the game version an import sets up for the
-	// LeviLamina version, "" when unknown; it may differ from GameVersion.
+	// SetupGameVersion is the game version an import sets up for the game
+	// and the LeviLamina version, "" when unknown or without LeviLamina; it
+	// may differ from GameVersion.
 	SetupGameVersion string `json:"setupGameVersion,omitempty"`
 	// Player is the player whose worlds are listed; Players are all of them.
 	Player    string   `json:"player"`
@@ -475,4 +483,17 @@ type ModpackExportProgress struct {
 	Name  string `json:"name"`
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
+}
+
+// GameOption is one "key:value" line of a player's options.txt.
+type GameOption struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// PlayerOptions is the options.txt of a player of an instance.
+type PlayerOptions struct {
+	Path      string       `json:"path"`
+	Options   []GameOption `json:"options"`
+	ErrorCode string       `json:"errorCode"`
 }

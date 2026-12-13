@@ -3,6 +3,7 @@ package modindex
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -263,5 +264,62 @@ func TestModpackVirtualDependency(t *testing.T) {
 	}
 	if !reflect.DeepEqual(p.Files[0].OtherDependencies, map[string]string{"github.com/a/b": "^1.0.0"}) {
 		t.Fatalf("other dependencies = %v", p.Files[0].OtherDependencies)
+	}
+}
+
+func TestClientGameDependency(t *testing.T) {
+	var d Detail
+	err := json.Unmarshal([]byte(`{"id":"github.com/a/pack","name":"pack","versions":[
+		{"version":"2.0.0","variants":{"":[{"side":"client","platform":"win-x64",
+			"deps":{"@modpack":"*","GitHub.com/LiteLDev/Minecraft":"1.21.130","github.com/a/b":"^1.0.0"}}]}},
+		{"version":"1.0.0","variants":{"":[{"side":"client","platform":"win-x64",
+			"deps":{"@modpack":"*","github.com/LiteLDev/minecraft":">=1.21.120 <1.21.130","github.com/LiteLDev/LeviLamina":"1.6.*"}}]}}]}`), &d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := ParsePackage(&d)
+	if !ok || len(p.Files) != 2 {
+		t.Fatalf("package = %+v %v", p, ok)
+	}
+	if !reflect.DeepEqual(p.Files[0].GameRanges, []string{"1.21.130"}) || len(p.Files[0].LLRanges) != 0 {
+		t.Fatalf("2.0.0: game ranges %v, LeviLamina ranges %v", p.Files[0].GameRanges, p.Files[0].LLRanges)
+	}
+	if !reflect.DeepEqual(p.Files[0].OtherDependencies, map[string]string{"github.com/a/b": "^1.0.0"}) {
+		t.Fatalf("other dependencies = %v: the client game is no package to install", p.Files[0].OtherDependencies)
+	}
+	if !reflect.DeepEqual(p.Files[1].GameRanges, []string{">=1.21.120 <1.21.130"}) ||
+		!reflect.DeepEqual(p.Files[1].LLRanges, []string{"1.6.*"}) || len(p.Files[1].OtherDependencies) != 0 {
+		t.Fatalf("1.0.0 = %+v", p.Files[1])
+	}
+}
+
+func TestModpackGameDependency(t *testing.T) {
+	// A package for both sides: only the client entry is read, and its game
+	// dependency names no package of the catalogue.
+	var d Detail
+	err := json.Unmarshal([]byte(`{"id":"github.com/a/pack","name":"pack","versions":[
+		{"version":"2.0.0","variants":{"":[
+			{"side":"server","platform":"win-x64",
+				"deps":{"github.com/LiteLDev/bds":"1.21.130","github.com/LiteLDev/LeviLamina":"1.7.0"}},
+			{"side":"client","platform":"win-x64",
+				"deps":{"@modpack":"*","github.com/LiteLDev/minecraft":"1.21.130","github.com/LiteLDev/LeviLamina#client":"1.7.0"}}]}}]}`), &d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := d.Versions[0].Variants[""][1]
+	if client.Game != "1.21.130" || !client.Modpack || !reflect.DeepEqual(client.Deps, map[string]string{"github.com/LiteLDev/LeviLamina#client": "1.7.0"}) {
+		t.Fatalf("client entry %+v", client)
+	}
+	p, ok := ParsePackage(&d)
+	if !ok || len(p.Files) != 1 {
+		t.Fatalf("package = %+v %v", p, ok)
+	}
+	for k := range p.Files[0].Dependencies {
+		if strings.EqualFold(k, "github.com/LiteLDev/minecraft") || strings.EqualFold(k, "github.com/LiteLDev/bds") {
+			t.Fatalf("dependencies = %v", p.Files[0].Dependencies)
+		}
+	}
+	if !p.Files[0].Modpack || !reflect.DeepEqual(p.Files[0].LLRanges, []string{"1.7.0"}) {
+		t.Fatalf("file %+v", p.Files[0])
 	}
 }
